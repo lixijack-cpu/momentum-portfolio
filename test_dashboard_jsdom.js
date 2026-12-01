@@ -152,8 +152,8 @@ async function verifyHedged(syntheticEmbargo = false) {
   assert.equal(charts[0].reset, true);
   w.document.getElementById('theme-toggle').click();
   assert.deepEqual(errors, []);
-  const shorts = w.document.querySelectorAll('.short-badge');
-  assert.ok(shorts.length > 0);
+  const shorts = w.document.querySelectorAll('#hedged-holdings .short-badge');
+  assert.equal(shorts.length, snapshot.holdings.positions.filter(p => p.side === 'SHORT').length);
   for (const badge of shorts) {
     const row = badge.closest('tr');
     assert.match(row.textContent, /SHORT/);
@@ -172,9 +172,9 @@ async function verifyHedged(syntheticEmbargo = false) {
   assert.ok(journal.children.length > 0);
   assert.doesNotMatch(journal.textContent, /NaN|undefined|null/);
   for (const ticker of ['UUP', 'GLD', 'SH']) {
-    const row = [...journal.children].find(r => r.querySelector('.ticker-cell').textContent === ticker);
-    assert.ok(row, `Macro ETF ${ticker} is disclosed`);
-    assert.match(row.textContent, /BUY/);
+    const hasBuy = [...journal.children].some(row =>
+      row.querySelector('.ticker-cell').textContent === ticker && row.children[2].textContent === 'BUY');
+    assert.ok(hasBuy, `Macro ETF ${ticker} purchase is disclosed`);
   }
   for (const row of journal.children) {
     assert.doesNotMatch(row.textContent, /NaN|undefined|null/);

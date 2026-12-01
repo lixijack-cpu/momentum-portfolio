@@ -629,6 +629,20 @@ def hedged_fixture():
     return json.loads(SNAPSHOT.with_name('institutional_hedged_snapshot.json').read_text())
 
 
+def hedged_long_short_fixture():
+    snapshot = hedged_fixture()
+    nav = snapshot['nav']
+    # Same-sector legs let equal and opposite trades preserve the sector weight too.
+    snapshot['holdings']['positions'] = [
+        dict(ticker='AAA', sector='Energy', side='LONG', weight=.375, target_weight=.375, value=.375 * nav),
+        dict(ticker='BBB', sector='Energy', side='SHORT', weight=-.125, target_weight=-.125, value=-.125 * nav),
+    ]
+    snapshot.update(net_exposure=.25, gross_exposure=.50, cash_weight=.75, cash=.75 * nav,
+                    sector_weights={'Energy': .25})
+    b.validate_hedged_snapshot(snapshot)
+    return snapshot
+
+
 def test_hedged_public_snapshot_passes_gate():
     base = hedged_fixture()
     b.validate_input(base)
@@ -662,6 +676,7 @@ def test_hedged_extra_fields_and_secret_labels_are_rejected():
 
 
 def test_hedged_accounting_and_lock_tampering_rejected():
+    base = hedged_long_short_fixture()
     mutations = [
         lambda s: s.update(cash=s['cash'] + 1),
         lambda s: s.update(gross_exposure=1.6),
@@ -669,11 +684,12 @@ def test_hedged_accounting_and_lock_tampering_rejected():
         lambda s: s.update(cash_weight=0),
         lambda s: s['sector_weights'].update(Unknown=.1),
         lambda s: s['holdings']['positions'][0].update(weight=float('nan')),
-        lambda s: s['holdings']['positions'][-1].update(side='LONG'),
+        lambda s: s['holdings']['positions'][0].update(side='SHORT'),
+        lambda s: s['holdings']['positions'][1].update(side='LONG'),
         lambda s: s['holdings']['positions'][-1].update(ticker='LOCKED-#999'),
     ]
     for mutate in mutations:
-        bad = hedged_fixture()
+        bad = copy.deepcopy(base)
         mutate(bad)
         try:
             b.validate_hedged_snapshot(bad)
@@ -683,18 +699,18 @@ def test_hedged_accounting_and_lock_tampering_rejected():
 
 
 def test_hedged_gross_uses_absolute_weights():
-    bad = hedged_fixture()
-    positions = bad['holdings']['positions']
-    long = next(p for p in positions if p['side'] == 'LONG')
-    short = next(p for p in positions if p['side'] == 'SHORT')
+    bad = hedged_long_short_fixture()
+    long, short = bad['holdings']['positions']
     # Add equal long and short exposure: net and cash stay unchanged, gross breaches.
     for p, delta in ((long, 1.), (short, -1.)):
         p['weight'] += delta
         p['value'] = p['weight'] * bad['nav']
+    bad['gross_exposure'] = abs(long['weight']) + abs(short['weight'])
+    assert long['weight'] + short['weight'] == bad['net_exposure']
     try:
         b.validate_hedged_snapshot(bad)
     except b.SnapshotUpdateError as exc:
-        assert 'gross' in str(exc)
+        assert 'gross exposure exceeds 1.50' in str(exc), str(exc)
     else:
         raise AssertionError('accepted gross leverage above 1.50')
 

@@ -15,6 +15,7 @@ function verifyShortWeights(h, snapshot) {
     assert.equal(row.querySelectorAll('td')[2].textContent,
       (weight * 100).toFixed(2) + '%' + (locked ? ' target' : ''), p.ticker);
     assert.ok(p.value < 0);
+    assert.match(row.querySelectorAll('td')[3].textContent, /^-\$\d/);
   }
 }
 
@@ -66,12 +67,15 @@ function verifyShortWeights(h, snapshot) {
   verifyShortWeights(h, snapshot);
   assert.doesNotMatch(rendered, /NaN|undefined|null/);
   // Locked shorts show target weights; disclosed shorts show marked weights.
-  // A synthetic locked short keeps the target branch tested after all live locks expire.
+  // Exercise both displays even when the published short sleeve is empty.
   const masked = structuredClone(snapshot);
-  const maskedShort = masked.holdings.positions.find(p => p.ticker === 'LOCKED-SHORT-#1')
-    || masked.holdings.positions.find(p => p.side === 'SHORT');
-  maskedShort.ticker = 'LOCKED-SHORT-#1';
-  maskedShort.target_weight = maskedShort.weight / 2;
+  masked.holdings.positions = [
+    {ticker: 'AAA', side: 'LONG', weight: .5, target_weight: .5},
+    {ticker: 'BBB', side: 'SHORT', weight: -.125, target_weight: -.10},
+    {ticker: 'LOCKED-SHORT-#1', side: 'SHORT', weight: -.125, target_weight: -.05},
+  ].map(p => ({...p, sector: 'Energy', value: p.weight * masked.nav}));
+  Object.assign(masked, {gross_exposure: .75, net_exposure: .25, cash_weight: .75,
+    cash: .75 * masked.nav, sector_weights: {Energy: .25}});
   const maskedHarness = await harness('?account=hedged', {'institutional_hedged_snapshot.json': masked});
   verifyShortWeights(maskedHarness, masked);
   assert.doesNotMatch(maskedHarness.text('hedged-holdings'), /NaN|undefined|null/);
