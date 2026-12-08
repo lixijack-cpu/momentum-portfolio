@@ -13,7 +13,7 @@ const end = source.indexOf('\nfunction renderSectorConviction(s) {', start);
 assert.notEqual(start, -1, 'renderHoldings is missing from index.html');
 assert.notEqual(end, -1, 'renderHoldings boundary is missing from index.html');
 
-const rendererSource = source.slice(start, end);
+const rendererSource = source.slice(source.indexOf('const EMBARGO_NOTE ='), end);
 assert.match(
   rendererSource,
   /const positions = s\?\.holdings\?\.positions;/,
@@ -141,6 +141,17 @@ assert.throws(
   /snapshot\.holdings\.positions must be an array/,
   'sector conviction must never be accepted as a holdings fallback',
 );
+const aggregate = structuredClone(fixture);
+aggregate.holdings.positions = ['LOCKED-SECTOR-#1', 'LOCKED-ACTIVE', 'LOCKED-MACRO'].map(ticker => ({
+  ...fixture.holdings.positions[0], ticker, shares: null, price: null, position_count: 2,
+}));
+context.renderHoldings(aggregate);
+for (const row of element('holdings').children) {
+  assert.match(row.innerHTML, /30D EMBARGO/);
+  assert.match(row.innerHTML, /2 positions/);
+  assert.doesNotMatch(row.innerHTML, /NaN|undefined|null/);
+}
+assert.match(element('holdings').children.at(-1).innerHTML, /DEFENSIVE MACRO SLEEVE/);
 const missingPrice = structuredClone(fixture);
 delete missingPrice.holdings.positions[0].price;
 assert.throws(

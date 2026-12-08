@@ -30,11 +30,10 @@ import json
 import math
 import re
 import sys
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import pandas as pd
-import yfinance as yf
 
 
 # The exact top-level shape index.html reads.  No more, no less.
@@ -115,7 +114,7 @@ BENCHMARK_TICKER = "SPY"
 # Positions entered within the public embargo window are published with an opaque
 # label and no price or share count. They carry sector, weight and value only, so
 # they still reconcile to NAV but cannot be repriced from a public quote.
-_MASKED_TICKER = re.compile(r"LOCKED-(?:SHORT-)?#[0-9]+")
+_MASKED_TICKER = re.compile(r"LOCKED-(?:SHORT-)?(?:#[1-9][0-9]*|SECTOR-#[1-9][0-9]*|ACTIVE|MACRO)")
 
 
 def is_masked(position: dict) -> bool:
@@ -171,6 +170,7 @@ def _download_closes(tickers: list[str]) -> pd.DataFrame:
     # A month of sessions, not five days: a scheduled run that GitHub drops must
     # be recoverable on the next run rather than leaving a permanent hole in the
     # curve.  Still a single request.
+    import yfinance as yf
     raw = yf.download(
         tickers,
         period="1mo",
@@ -236,6 +236,7 @@ def _benchmark_series(inception: str, price_as_of: str) -> "pd.Series | None":
     ``_download_closes``, because ``price_as_of`` is already a completed session.
     """
 
+    import yfinance as yf
     raw = yf.download(
         BENCHMARK_TICKER,
         start=inception,
@@ -264,6 +265,7 @@ def _benchmark_series_for(
 
     Uses ``auto_adjust=True`` for total-return consistency.
     """
+    import yfinance as yf
     raw = yf.download(
         ticker,
         start=inception,
@@ -447,8 +449,29 @@ def _number(value: object, label: str) -> float:
     return float(value)
 
 
+def validate_verification(snapshot):
+    if re.search(r'"(?:salt|canonical_json)"\s*:', json.dumps(snapshot), flags=re.IGNORECASE):
+        raise SnapshotUpdateError("Private commitment material in snapshot")
+    if "verification" not in snapshot:
+        return
+    v = snapshot["verification"]
+    fields = {"schema", "algorithm", "salted", "as_of", "holdings_sha256", "embargo_days", "reveal_eligible_after"}
+    if (not isinstance(v, dict) or set(v) != fields or v["schema"] != "commitment-v1"
+            or v["algorithm"] != "sha256" or v["salted"] is not True
+            or v["embargo_days"] != 30 or v["as_of"] != snapshot.get("as_of")
+            or not isinstance(v["holdings_sha256"], str) or not re.fullmatch(r"[0-9a-f]{64}", v["holdings_sha256"])):
+        raise SnapshotUpdateError("Invalid public verification commitment")
+    try:
+        eligible = datetime.strptime(v["as_of"], "%Y-%m-%d") + timedelta(days=30)
+    except (TypeError, ValueError) as exc:
+        raise SnapshotUpdateError("Invalid commitment date") from exc
+    if v["reveal_eligible_after"] != eligible.date().isoformat():
+        raise SnapshotUpdateError("Invalid commitment reveal date")
+
+
 def validate_input(base: dict) -> float:
     """Check the input mark before any market request; return its explicit/legacy cash."""
+    validate_verification(base)
     if base.get("schema_version") == "hedged-1.0":
         validate_hedged_snapshot(base)
         return base["cash"]
@@ -548,6 +571,8 @@ def update_snapshot(base: dict) -> tuple[dict, dict]:
         validate_hedged_snapshot(base)
         raise SnapshotUpdateError("Hedged disclosure must be refreshed by the private engine; public repricing is disabled")
 
+    if "verification" in base:
+        raise SnapshotUpdateError("Committed marks require a new private engine commitment")
     snapshot = copy.deepcopy(base)
 
     holdings = snapshot.get("holdings")
@@ -942,7 +967,7 @@ def _validate_hedged_performance(snapshot: dict) -> None:
     if not isinstance(regime, dict) or set(regime) != {'state', 'sleeve', 'as_of', 'signal_as_of'}:
         raise SnapshotUpdateError('Invalid hedged regime allowlist')
     if (regime['state'] not in REGIME_STATES
-            or regime['sleeve'] not in {'INFLATION_RATES', 'DEFLATION_CREDIT', 'MIXED', 'UNCLASSIFIED'}
+            or regime['sleeve'] not in {'INFLATION_RATES', 'DEFLATION_CREDIT', 'MIXED', 'UNCLASSIFIED', 'DEFENSIVE_MACRO'}
             or regime['as_of'] != snapshot['as_of']):
         raise SnapshotUpdateError('Invalid hedged public regime/sleeve/date')
     def date(value):
@@ -1007,7 +1032,8 @@ def validate_hedged_snapshot(snapshot: dict) -> None:
     Public payloads contain no entry timestamps, quotes, shares, model parameters,
     or historical research. Only the private exporter can establish embargo maturity.
     """
-    if set(snapshot) != HEDGED_FIELDS or snapshot.get('schema_version') != 'hedged-1.0' or snapshot.get('account') != 'hedged':
+    validate_verification(snapshot)
+    if set(snapshot) - {"verification"} != HEDGED_FIELDS or snapshot.get('schema_version') != 'hedged-1.0' or snapshot.get('account') != 'hedged':
         raise SnapshotUpdateError('Invalid hedged metadata allowlist')
     mark = snapshot['as_of']
     try:
@@ -1026,11 +1052,18 @@ def validate_hedged_snapshot(snapshot: dict) -> None:
         raise SnapshotUpdateError('Empty hedged holdings')
     seen, sectors = set(), {}
     for p in positions:
-        if not isinstance(p, dict) or set(p) != HEDGED_POSITION_FIELDS:
+        aggregate = isinstance(p, dict) and is_masked(p) and not re.fullmatch(r"LOCKED-(?:SHORT-)?#\d+", p["ticker"])
+        fields = HEDGED_POSITION_FIELDS | ({"name", "position_count"} if aggregate else set())
+        if not isinstance(p, dict) or set(p) != fields:
             raise SnapshotUpdateError('Hedged position violates metadata allowlist')
         ticker, sector, side = p['ticker'], p['sector'], p['side']
-        if not isinstance(ticker, str) or not re.fullmatch(r'[A-Z][A-Z0-9.\-]*|LOCKED-(?:SHORT-)?#[1-9][0-9]*', ticker) or ticker in seen:
+        if not isinstance(ticker, str) or not (is_masked(p) or re.fullmatch(r'[A-Z][A-Z0-9.\-]*', ticker)) or ticker in seen:
             raise SnapshotUpdateError('Invalid/duplicate hedged ticker')
+        if ticker.startswith("LOCKED-") and not is_masked(p):
+            raise SnapshotUpdateError("Unknown lock identifier")
+        if aggregate and (type(p["position_count"]) is not int or p["position_count"] < (2 if "-SECTOR-" in ticker else 1)
+                          or not isinstance(p["name"], str)):
+            raise SnapshotUpdateError("Invalid aggregate position")
         seen.add(ticker)
         if not isinstance(sector, str) or not sector.strip() or side not in ('LONG', 'SHORT'):
             raise SnapshotUpdateError('Invalid hedged sector/side')
@@ -1053,8 +1086,26 @@ def validate_hedged_snapshot(snapshot: dict) -> None:
     if abs(math.fsum(p['value'] for p in positions) + cash - nav) > 1e-8:
         raise SnapshotUpdateError('Hedged values + cash must equal NAV')
     weights = snapshot['sector_weights']
-    if not isinstance(weights, dict) or set(weights) != set(sectors) or any(abs(_number(weights[s], 'sector weight') - w) > 1e-10 for s, w in sectors.items()):
-        raise SnapshotUpdateError('Hedged sector weights do not reconcile')
+    # Singleton sectors are pooled separately per side. Only their combined
+    # signed residuals can be independently reconciled from public rows.
+    pooled = [p for p in positions if p["ticker"] in {"LOCKED-ACTIVE", "LOCKED-SHORT-ACTIVE"}]
+    if pooled:
+        sectors.pop("Multi-Sector (Embargoed)", None)
+    if isinstance(weights, dict) and "Macro ETFs" in sectors and "Macro ETF" in weights:
+        weights = weights.copy()
+        weights["Macro ETFs"] = _number(weights.pop("Macro ETF"), "macro sector weight") + _number(
+            weights.get("Macro ETFs", 0.), "macro sector weight")
+        if "Macro ETF" in sectors:
+            sectors["Macro ETFs"] += sectors.pop("Macro ETF")
+    if not isinstance(weights, dict) or not set(sectors) <= set(weights):
+        raise SnapshotUpdateError("Invalid sector weights")
+    residuals = [_number(w, "sector weight") - sectors.get(k, 0.) for k, w in weights.items()]
+    if (abs(math.fsum(weights.values()) - net) > 1e-10
+            or (not pooled and set(weights) != set(sectors))
+            or sum(max(r, 0) for r in residuals) > sum(max(p["weight"], 0) for p in pooled) + 1e-10):
+        raise SnapshotUpdateError("Hedged sector weights do not reconcile")
+    if seen.intersection({"LOCKED-MACRO", "LOCKED-SHORT-MACRO"}) and snapshot["regime"].get("sleeve") != "DEFENSIVE_MACRO":
+        raise SnapshotUpdateError("Embargoed macro sleeve disclosed")
     _validate_hedged_performance(snapshot)
     # Scan values too: a secret added to a label must fail closed.
     serialized = json.dumps(snapshot, separators=(',', ':'), allow_nan=False)
@@ -1101,7 +1152,22 @@ def validate_account_exposure(snapshot: dict) -> None:
             raise SnapshotUpdateError('Position weight must equal value / NAV')
     if regime.get('as_of') != snapshot['as_of'] or holdings.get('as_of') != snapshot['as_of']:
         raise SnapshotUpdateError('Exposure date must match account as_of')
+    validate_verification(snapshot)
     validate_macro_signal(regime)
+    macro = math.fsum(abs(p["weight"]) for p in holdings["positions"] if p["ticker"] in regime["macro_holdings"])
+    if abs(macro - regime["macro_etf_weight"]) > 1e-4:
+        raise SnapshotUpdateError("Macro holdings do not match sleeve weight")
+    if "verification" in snapshot or regime.get("macro_signal_status") == "Withheld (30-day embargo)":
+        macro_names = regime["macro_holdings"]
+        held_names = {p["ticker"] for p in holdings["positions"]}
+        if len(set(macro_names)) != len(macro_names) or not set(macro_names) <= held_names:
+            raise SnapshotUpdateError("Unheld or duplicate macro holding")
+        if "LOCKED-MACRO" in macro_names and regime.get("macro_sleeve_label") != "Defensive Macro Sleeve":
+            raise SnapshotUpdateError("Invalid defensive macro label")
+        if regime["macro_signal_longs"] or regime["macro_signal_cash"]:
+            raise SnapshotUpdateError("Embargoed scanner tickers disclosed")
+        if ("LOCKED-MACRO" in regime["macro_holdings"]) != any(p["ticker"] == "LOCKED-MACRO" for p in holdings["positions"]):
+            raise SnapshotUpdateError("Macro lock missing from positions or regime")
 
 
 REGIME_STATES = frozenset({'risk_on', 'trend_off', 'neutral', 'risk_off', 'vol_spike'})
@@ -1154,6 +1220,13 @@ def validate(base: dict, updated: dict) -> None:
     expected_shape = (
         EXPECTED_TOP_LEVEL if "sector_conviction" in base else LEGACY_TOP_LEVEL
     )
+    if "verification" in base:
+        validate_verification(base)
+        validate_verification(updated)
+        if (base["verification"] != updated.get("verification") or base["holdings"] != updated["holdings"]
+                or any(base["live"][k] != updated["live"][k] for k in ("nav", "cash"))):
+            raise SnapshotUpdateError("Committed holdings changed")
+        expected_shape += ("verification",)
     if tuple(base) != expected_shape:
         raise SnapshotUpdateError(
             "Base top-level keys changed.\n  expected: "

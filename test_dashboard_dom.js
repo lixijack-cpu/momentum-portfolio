@@ -136,3 +136,19 @@ async function harness(search = '', overrides = {}) {
   return {source,document,writes,charts,errors,context,run,text};
 }
 module.exports={harness,normalize};
+
+if (require.main === module) {
+  (async () => {
+    const assert = require('node:assert/strict');
+    const s = JSON.parse(fs.readFileSync(path.join(__dirname, 'portfolio_snapshot.json')));
+    const hash = '1234567890abcdef'.repeat(4);
+    s.verification = {holdings_sha256: hash};
+    const h = await harness('', {'portfolio_snapshot.json': s});
+    assert.equal(h.text('hold-digest'), 'SHA-256 Commitment: 1234567890ab…abcdef');
+    let copied;
+    h.context.navigator = {clipboard: {writeText: async text => { copied = text; }}};
+    await h.document.getElementById('hold-copy').onclick();
+    assert.equal(copied, hash);
+    console.log('PASS dashboard DOM commitment display and clipboard');
+  })().catch(err => { console.error(err); process.exitCode = 1; });
+}

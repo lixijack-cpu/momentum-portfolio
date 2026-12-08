@@ -27,6 +27,7 @@ async function verify(account, missingDates) {
     assert.match(name, /^[\w-]+\.json$/);
     const payload = JSON.parse(fs.readFileSync(path.join(__dirname, name), 'utf8'));
     if (missingDates && payload.holdings) {
+      payload.verification = {holdings_sha256: 'b'.repeat(64)};
       for (const key of ['price_as_of', 'last_rebalance', 'target_as_of', 'latest_filing_date']) {
         payload.holdings[key] = null;
       }
@@ -35,6 +36,10 @@ async function verify(account, missingDates) {
   };
   w.eval(script.replace('\nboot();', '\nwindow.dashboardTest = {ready: boot(), cards: swapHeroCards, history: loadHistory, metrics: RiskMetrics, renderRisk: renderRiskMetrics};'));
   await w.dashboardTest.ready;
+  if (missingDates) {
+    assert.equal(w.document.getElementById('hold-verification').hidden, false);
+    assert.match(w.document.getElementById('hold-digest').textContent, /bbbbbbbbbbbb…bbbbbb/);
+  }
   await w.dashboardTest.history(account);
   const s = JSON.parse(fs.readFileSync(path.join(__dirname, files[account]), 'utf8'));
   for (const id of ['live-quarterly-strip', 'quarterly-body']) {
@@ -171,11 +176,6 @@ async function verifyHedged(syntheticEmbargo = false) {
   const journal = w.document.getElementById('history-body');
   assert.ok(journal.children.length > 0);
   assert.doesNotMatch(journal.textContent, /NaN|undefined|null/);
-  for (const ticker of ['UUP', 'GLD', 'SH']) {
-    const hasBuy = [...journal.children].some(row =>
-      row.querySelector('.ticker-cell').textContent === ticker && row.children[2].textContent === 'BUY');
-    assert.ok(hasBuy, `Macro ETF ${ticker} purchase is disclosed`);
-  }
   for (const row of journal.children) {
     assert.doesNotMatch(row.textContent, /NaN|undefined|null/);
     const ticker = row.querySelector('.ticker-cell').firstChild.textContent.trim();

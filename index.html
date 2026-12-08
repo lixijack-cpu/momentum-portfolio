@@ -513,6 +513,7 @@ select.field{cursor:pointer;padding-right:10px}
 }
 .holding:last-child{border-bottom:0}
 .holding:hover{background:var(--hover-wash)}
+.tkr .chip{display:inline-block;max-width:100%;box-sizing:border-box;text-align:center;white-space:normal;padding:4px}
 .tkr{font-weight:600;font-size:.94rem}
 .co{color:var(--muted);font-size:.82rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .position-meta{
@@ -662,6 +663,7 @@ footer p{color:var(--muted);font-size:.74rem;max-width:72ch;line-height:1.65}
   .chart-box{height:320px}
   .holding{grid-template-columns:64px minmax(0,1fr);row-gap:8px}
   .holding .chip{justify-self:start}
+  .holding .tkr .chip{padding:3px}
   .holding .wbar{grid-column:1 / -1}
   header{gap:10px}
   .brand h1{font-size:1.05rem}
@@ -896,6 +898,10 @@ footer p{color:var(--muted);font-size:.74rem;max-width:72ch;line-height:1.65}
       <div class="livestat"><div class="k" id="l-days-k">Trading Sessions</div><div class="v num" id="l-days">—</div></div>
     </div>
     <section id="live-quarterly-strip" aria-label="Quarterly and live performance"></section>
+    <div id="hold-verification" class="caption" hidden>
+      <strong id="hold-digest"></strong> <button type="button" class="show-all" id="hold-copy">Copy full hash</button>
+      <p>Daily salted SHA-256 commitment of unmasked holdings, published at T+0 via timestamped Git commit; full positions &amp; salt reveal after the 30-day embargo for independent verification.</p>
+    </div>
     <p class="caption" id="hold-embargo-explainer" hidden></p>
     <div id="holdings"></div>
     <p class="disclaimer" id="hold-disclaimer"></p>
@@ -904,7 +910,7 @@ footer p{color:var(--muted);font-size:.74rem;max-width:72ch;line-height:1.65}
   <section class="card" id="sector-conviction-section" hidden>
     <div class="section-head">
       <h2>Quantitative Sector Conviction</h2>
-      <p>Leading disclosed names within each sector from the latest monthly ranking. Names still under the 7-day embargo are withheld.</p>
+      <p>Leading disclosed names within each sector from the latest monthly ranking. Names still under the 30-day embargo are withheld.</p>
     </div>
     <p class="disclaimer sector-conviction-disclaimer"><em>Names from the published research watchlist. These are not active holdings.</em></p>
     <div class="sector-conviction-grid" id="sector-conviction"></div>
@@ -920,7 +926,7 @@ footer p{color:var(--muted);font-size:.74rem;max-width:72ch;line-height:1.65}
         <p id="about-metrics"></p>
         <p>Historical results use point-in-time inputs and modeled transaction costs. A backtest is not an execution record, and simulated returns do not establish achievable trading capacity.</p>
         <p>Research signals and dashboard updates are automated. The dates shown identify the latest published marks; source data and publication can lag.</p>
-        <p>Track-record verification &amp; 7-day execution embargo: Portfolio-level marks (NAV, equity curves, drawdowns, monthly returns, and sector weights) publish live at T+0 after each market close via automated, timestamped Git commits, and published trade prices use recorded market-close prices. Individual positions entered within the last 7 calendar days are masked as LOCKED-#n—displaying live sector, portfolio weight, and dollar value while withholding ticker, share count, and price—to protect initial execution. Positions unmask automatically once held for 7 days or immediately upon exit in the Trade Journal.</p>
+        <p>Track-record verification &amp; 30-day execution embargo: Portfolio-level marks (NAV, equity curves, drawdowns, monthly returns, and sector weights) publish live at T+0 after each market close via automated, timestamped Git commits, and published trade prices use recorded market-close prices. New equity and macro positions are grouped during the 30-Day Execution Embargo. The holdings table shows bucket counts, weights and values. Positions unmask automatically once held for 30 days or immediately upon exit in the Trade Journal.</p>
         <p id="about-method"></p>
       </div>
     </details>
@@ -945,8 +951,12 @@ footer p{color:var(--muted);font-size:.74rem;max-width:72ch;line-height:1.65}
       <div class="hedged-daily" aria-label="Latest session performance"><strong class="num" id="h-daily">—</strong><span id="h-daily-spy"></span><span id="h-daily-iwm"></span></div>
     </section>
     <section class="card">
+    <div id="hedged-verification" class="caption" hidden>
+      <strong id="hedged-digest"></strong> <button type="button" class="show-all" id="hedged-copy">Copy full hash</button>
+      <p>Daily salted SHA-256 commitment of unmasked holdings, published at T+0 via timestamped Git commit; full positions &amp; salt reveal after the 30-day embargo for independent verification.</p>
+    </div>
       <div class="section-head"><h2>Experimental Long/Short Portfolio</h2><p id="hedged-asof"></p></div>
-      <p class="caption">Simulated institutional forward track. No real capital is deployed. Positions entered within the last 7 calendar days are masked; macro ETFs remain disclosed. Masked shorts show target weight and signed market value. Exposure totals use marked weights.</p>
+      <p class="caption">Simulated institutional forward track. No real capital is deployed. Positions entered within the last 30 calendar days are grouped by side, including macro ETFs. Aggregated shorts show marked weight and signed market value. Exposure totals use marked weights.</p>
       <div id="hedged-holdings"></div>
     </section>
     <section class="card"><div class="section-head"><h2>Current Sector Weights</h2><p>Net signed weights as fractions of NAV.</p></div><div id="hedged-sectors"></div></section>
@@ -1457,7 +1467,7 @@ const headlineSummary = h => `${pct(h.cagr)} CAGR / Sharpe ${h.sharpe.toFixed(3)
 
 function renderBookCopy(s) {
   const positions = s.holdings.positions;
-  const n = positions.length;
+  const n = positionCount(positions);
   const sim = simulatedBook();
   const accountText = sim
     ? `${CFG.label}: ${n} model target names. ${CFG.description} Simulated $10,000 account marked to adjusted closes. `
@@ -1535,7 +1545,7 @@ function swapHeroCards(view) {
   banner.hidden = view !== 'live';
   if (view === 'live' && s.headline) {
     const h = s.headline;
-    banner.innerHTML = `<strong>${esc(CFG.label)} — ${esc(liveLabel())} (${s.holdings.positions.length} ${simulatedBook() ? 'target names' : 'holdings'}):</strong> `
+    banner.innerHTML = `<strong>${esc(CFG.label)} — ${esc(liveLabel())} (${positionCount(s.holdings.positions)} ${simulatedBook() ? 'target names' : 'holdings'}):</strong> `
       + `Live start ${esc(s.live.inception_date)}; daily marks through ${esc(s.live.last_updated)}. `
       + `Historical window ${esc(h.window_start)} to ${esc(h.window_end)} (${h.months_oos} out-of-sample months): ${esc(headlineSummary(h))}. `
       + 'Historical results do not predict live-track performance.';
@@ -1668,7 +1678,7 @@ function renderRegimeBanner(snap) {
     ? (r.gross_exposure * 100).toFixed(1) + '% invested' : 'Exposure unavailable';
   $('rb-eq-wt').textContent = Number.isFinite(r.equity_weight) ? share(r.equity_weight) : '—';
   const macroHeld = Number.isFinite(r.macro_etf_weight) && r.macro_etf_weight > 0;
-  $('rb-macro-wt').textContent = macroHeld ? share(r.macro_etf_weight) : '—';
+  $('rb-macro-wt').textContent = macroHeld ? (r.macro_holdings?.includes('LOCKED-MACRO') ? 'Defensive Macro Sleeve · ' : '') + share(r.macro_etf_weight) : '—';
   show(['rb-macro-sep', 'rb-macro-seg'], macroHeld);
   $('rb-cash').textContent = Number.isFinite(r.cash_weight) ? share(r.cash_weight) : '—';
 
@@ -2131,11 +2141,35 @@ function renderHeatmap(s) {
   wrap.innerHTML = html;
 }
 
-/* Positions entered within the last 7 days are published as LOCKED-#n with
-   sector, weight and value only; price and share count are withheld. */
-const EMBARGO_NOTE = 'Active positions are embargoed for 7 days to protect live execution.';
+const EMBARGO_NOTE = 'Active positions are embargoed for 30 days to protect live execution.';
+const positionCount = rows => rows.reduce((n, p) => n + (p.position_count || 1), 0);
+
+function renderVerification(snapshot, prefix) {
+  const hash = snapshot.verification?.holdings_sha256;
+  const strip = document.getElementById(prefix + '-verification');
+  strip.hidden = !/^[0-9a-f]{64}$/.test(hash || '');
+  if (strip.hidden) return;
+  document.getElementById(prefix + '-digest').textContent = 'SHA-256 Commitment: ' + hash.slice(0, 12) + '…' + hash.slice(-6);
+  const button = document.getElementById(prefix + '-copy');
+  button.textContent = 'Copy full hash';
+  button.onclick = async () => {
+    try {
+      await navigator.clipboard.writeText(hash);
+      button.textContent = 'Copied';
+    } catch {
+      document.getElementById(prefix + '-digest').textContent = 'SHA-256 Commitment: ' + hash;
+    }
+  };
+}
+
+function embargoBadge(p) {
+  if (!p.position_count) return esc(p.ticker);
+  const macro = p.ticker.endsWith('-MACRO') ? ' · DEFENSIVE MACRO SLEEVE' : '';
+  return '<span class="chip">30D EMBARGO' + macro + '</span>';
+}
 
 function renderHoldings(s) {
+  renderVerification(s, "hold");
   const h = s?.holdings;
   const positions = s?.holdings?.positions;
   if (!h || typeof h !== 'object' || !Array.isArray(positions)) {
@@ -2226,6 +2260,7 @@ function renderHoldings(s) {
       const c = colorFor(p.sector);
       const w = Number(p.weight) || 0;
       const metaParts = [];
+      if (p.position_count) metaParts.push(p.position_count + (p.position_count === 1 ? ' position' : ' positions'));
       if (p.shares != null) metaParts.push(`${p.shares.toLocaleString('en-US')} shares`);
       if (p.price != null) metaParts.push(`${money2(p.price)} price`);
       if (p.value != null) metaParts.push(`${money2(p.value * scale)} value`);
@@ -2235,7 +2270,7 @@ function renderHoldings(s) {
       const row = document.createElement('div');
       row.className = 'holding';
       row.innerHTML =
-        `<div class="tkr">${esc(p.ticker)}</div>` +
+        `<div class="tkr">${embargoBadge(p)}</div>` +
         `<div class="co-col" style="display:flex;flex-direction:column;justify-content:center;overflow:hidden;">` +
           `<div class="co" title="${esc(p.name)}">${esc(p.name)}</div>` +
           metaHtml +
@@ -2279,12 +2314,12 @@ function renderHoldings(s) {
     : `Current simulated holdings are shown at ${money((live.inception_nav || CFG.base / scale) * scale)} display notional (${scale}× the source account). `
       + 'Weights and position values reflect observed closes and cash-outs in this simulated account. '
       + 'Scaling does not model additional market impact or establish trading capacity.';
-  const embargoed = positions.filter(p => /^LOCKED-#\d+$/.test(p.ticker)).length;
+  const embargoed = positionCount(positions.filter(p => p.ticker.startsWith('LOCKED-')));
   const explainer = document.getElementById('hold-embargo-explainer');
   if (embargoed > 0) {
-    disclaimer.textContent += ` ${EMBARGO_NOTE} ${embargoed} of ${positions.length} positions are shown by sector, weight and value only.`;
+    disclaimer.textContent += ` ${EMBARGO_NOTE} ${embargoed} of ${positionCount(positions)} positions are shown by sector, weight and value only.`;
     explainer.hidden = false;
-    explainer.textContent = `7-Day Execution Embargo (${embargoed} of ${positions.length} active positions masked): Portfolio NAV, daily returns, drawdowns, and sector exposures update live at market close (T+0) via automated Git commits. Positions entered within the last 7 calendar days are shown as LOCKED-#n with live sector, weight, and dollar value while withholding ticker, share count, and price to protect initial rebalance execution. Positions unmask automatically once held for 7 days or immediately upon exit in the Trade Journal.`;
+    explainer.textContent = `30-Day Execution Embargo (${embargoed} of ${positionCount(positions)} active positions masked): Portfolio NAV, daily returns, drawdowns, and sector exposures update live at market close (T+0) via automated Git commits. Positions entered within the last 30 calendar days are grouped into equity and macro buckets showing position count, weight, and value. Positions unmask automatically once held for 30 days or immediately upon exit in the Trade Journal.`;
   } else {
     explainer.hidden = true;
     explainer.textContent = '';
@@ -2463,6 +2498,7 @@ function fail(msg) {
    All books are priced and published by the private daily service. */
 // The experimental track intentionally has no certified backtest or signal panels.
 function renderHedged(s) {
+  renderVerification(s, "hedged");
   if (s.account !== 'hedged' || s.schema_version !== 'hedged-1.0' || !Array.isArray(s.holdings?.positions)) {
     throw new TypeError('Invalid hedged metadata snapshot');
   }
@@ -2483,7 +2519,7 @@ function renderHedged(s) {
   document.getElementById('h-spy-foot').textContent = windowLabel;
   document.getElementById('h-iwm-foot').textContent = `${windowLabel} · Excess ${bps(live.excess_return_iwm)}`;
   document.getElementById('h-alpha-foot').textContent = `Cumulative return difference · ${windowLabel}`;
-  document.getElementById('hedged-regime').textContent = `${s.regime.state.replaceAll('_', ' ').toUpperCase()} · ${s.regime.sleeve} sleeve · Signal ${s.regime.signal_as_of}`;
+  document.getElementById('hedged-regime').textContent = `${s.regime.state.replaceAll('_', ' ').toUpperCase()} · ${s.regime.sleeve === 'DEFENSIVE_MACRO' ? 'Defensive Macro Sleeve' : s.regime.sleeve + ' sleeve'} · Signal ${s.regime.signal_as_of}`;
   document.getElementById('hedged-chart-sub').textContent = `Daily marks from ${windowLabel} · SPY rebased to ${money2(live.inception_nav)} · ${live.days_live} sessions`;
   const dailyWindow = s.equity_curve.live.length > 1 ? `${s.equity_curve.live.at(-2).d} to ${live.last_updated}` : `Inception ${live.inception_date}`;
   document.getElementById('h-daily').textContent = `Daily PnL ${signedMoney(live.daily_pnl)} (${signedPct(live.daily_return)}) · ${dailyWindow}`;
@@ -2491,19 +2527,19 @@ function renderHedged(s) {
   document.getElementById('h-daily-iwm').textContent = `IWM ${signedPct(live.benchmark_daily_return_iwm)} · Excess ${bps(live.daily_return - live.benchmark_daily_return_iwm)}`;
   renderHedgedChart(s);
   const positions = s.holdings.positions;
-  const macro = new Set(['TLT', 'IEF', 'TIP', 'HYG', 'GLD', 'UUP', 'USO', 'DBA', 'SH']);
+  const macro = new Set(['LOCKED-MACRO', 'TLT', 'IEF', 'TIP', 'HYG', 'GLD', 'UUP', 'USO', 'DBA', 'SH']);
   const shorts = positions.filter(p => p.side === 'SHORT');
   const longs = positions.filter(p => p.side === 'LONG' && !macro.has(p.ticker));
   const etfs = positions.filter(p => p.side === 'LONG' && macro.has(p.ticker));
   document.getElementById('model-description').textContent = CFG.description;
   document.querySelectorAll('#account-tabs .tab').forEach(tab => {
-    tab.querySelector('.count').textContent = tab.dataset.account === 'hedged' ? `${positions.length} names` : '';
+    tab.querySelector('.count').textContent = tab.dataset.account === 'hedged' ? `${positionCount(positions)} names` : '';
   });
   document.getElementById('pill-nav').textContent = money2(s.nav);
   document.getElementById('pill-sub').textContent = `Live (simulated) · as of ${s.as_of}`;
   document.getElementById('dot').title = `Published mark ${s.as_of}`;
   document.getElementById('regime-banner').hidden = true;
-  document.getElementById('hedged-asof').textContent = `Marked as of ${s.as_of} · ${longs.length} long equities · ${etfs.length} macro ETFs · ${shorts.length} shorts`;
+  document.getElementById('hedged-asof').textContent = `Marked as of ${s.as_of} · ${positionCount(longs)} long equities · ${positionCount(etfs)} macro ETFs · ${positionCount(shorts)} shorts`;
   document.getElementById('hedged-summary').innerHTML = [
     ['Simulated NAV', money2(s.nav)], ['Gross Exposure', pct(s.gross_exposure)],
     ['Net Exposure', pct(s.net_exposure)], ['Cash Collateral', pct(s.cash_weight)]
@@ -2511,16 +2547,16 @@ function renderHedged(s) {
   const table = rows => `<div class="scroll-x"><table class="hedged-table"><thead><tr><th>Position / Side</th><th>Sector</th><th>Weight</th><th>Market Value</th></tr></thead><tbody>`
     + [...rows].sort((a, b) => a.ticker.localeCompare(b.ticker)).map(p => {
       const short = p.side === 'SHORT';
-      const locked = /^LOCKED-(?:SHORT-)?#\d+$/.test(p.ticker);
+      const locked = /^LOCKED-(?:SHORT-)?#\d+$/.test(p.ticker); // Historical individual locks show targets.
       const weight = short && locked ? p.target_weight : p.weight;
-      return `<tr><td>${esc(p.ticker)}${short ? ' <span class="short-badge">SHORT</span>' : ''}</td><td>${esc(p.sector)}</td>`
+      return `<tr><td>${embargoBadge(p)}${p.position_count ? " · " + p.position_count + " positions" : ""}${short ? ' <span class="short-badge">SHORT</span>' : ''}</td><td>${esc(p.sector)}</td>`
         + `<td class="num${short ? ' hedged-short' : ''}">${pct(weight, 2)}${short && locked ? ' target' : ''}</td>`
         + `<td class="num${short ? ' hedged-short' : ''}">${p.value < 0 ? '-' + money2(-p.value) : money2(p.value)}</td></tr>`;
     }).join('') + '</tbody></table></div>';
   document.getElementById('hedged-holdings').innerHTML =
-    `<details><summary>Long Equity Book · ${longs.length} positions <span class="caret">▼</span></summary>${table(longs)}</details>`
-    + `<h3>Macro ETF Sleeve · ${etfs.length} positions</h3>${table(etfs)}`
-    + `<h3>Short Overlay · ${shorts.length} positions</h3>${table(shorts)}`;
+    `<details><summary>Long Equity Book · ${positionCount(longs)} positions <span class="caret">▼</span></summary>${table(longs)}</details>`
+    + `<h3>Macro ETF Sleeve · ${positionCount(etfs)} positions</h3>${table(etfs)}`
+    + `<h3>Short Overlay · ${positionCount(shorts)} positions</h3>${table(shorts)}`;
   document.getElementById('hedged-sectors').innerHTML = '<table><thead><tr><th>Sector</th><th>Net Weight</th></tr></thead><tbody>'
     + Object.entries(s.sector_weights).map(([sector, weight]) => `<tr><td>${esc(sector)}</td><td class="num">${pct(weight)}</td></tr>`).join('')
     + '</tbody></table>';
@@ -2594,7 +2630,7 @@ const ACCOUNTS = {
   hedged: {
     file: 'institutional_hedged_snapshot.json',
     label: 'Hedged [Exp]', scale: 1, base: 10000, marked: false,
-    description: 'Experimental institutional long/short forward track with momentum equities, a macro ETF sleeve and a short overlay. Single-name positions are embargoed for 7 days.'
+    description: 'Experimental institutional long/short forward track with momentum equities, a macro ETF sleeve and a short overlay. New positions are embargoed for 30 days.'
   }
 };
 
@@ -2703,7 +2739,7 @@ const EMPTY_FILTER =
 const EMPTY_ERROR =
   '<strong>History unavailable.</strong>'
   + ' The holdings history file could not be loaded. Please check back shortly.';
-const HISTORY_EMBARGO_NOTE = 'Completed exits and holdings past the 7-day embargo window are fully unmasked; active entries still within their 7-day embargo window appear as LOCKED-#n or LOCKED-SHORT-#n until 7 days from entry or upon exit. Macro ETFs remain disclosed.';
+const HISTORY_EMBARGO_NOTE = 'Completed exits and holdings past the 30-day embargo window are fully unmasked; active entries still within their 30-day embargo window appear as LOCKED-#n or LOCKED-SHORT-#n until 30 days from entry or upon exit. The window also applies to macro ETFs.';
 
 /* daily_return_pct arrives already in percent, unlike the fraction-valued series the
    rest of this page carries -- so these do not go through pct()/signedPct(). */
@@ -3072,7 +3108,7 @@ async function loadModelData(account, {initial = false} = {}) {
       renderHedged(snap);
       document.getElementById('history-title').textContent = 'Hedged Trade Journal';
       document.getElementById('history-sub').textContent = '$10,000 paper simulation: fractional long entries and exits (BUY/SELL), short entries and exits (SHORT/COVER), and daily position marks.';
-      document.getElementById('history-execution-note').textContent = 'All activity is simulated. Active single-name positions are masked for 7 calendar days; completed exits and Macro ETFs are disclosed.';
+      document.getElementById('history-execution-note').textContent = 'All activity is simulated. Active single-name positions are masked for 30 calendar days; completed exits and Macro ETFs are disclosed.';
       document.getElementById('history-note').textContent = '$10,000 paper simulation. ' + HISTORY_EMBARGO_NOTE;
       document.querySelector('[data-view="journal"]').textContent = 'Trade Journal';
     } else {

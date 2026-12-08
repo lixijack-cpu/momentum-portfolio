@@ -7,7 +7,7 @@ const {harness} = require('./test_dashboard_dom');
 function verifyShortWeights(h, snapshot) {
   const rows = h.document.getElementById('hedged-holdings').querySelectorAll('tbody tr');
   for (const p of snapshot.holdings.positions.filter(p => p.side === 'SHORT')) {
-    const row = rows.find(row => row.querySelector('td').textContent === `${p.ticker} SHORT`);
+    const row = rows.find(row => p.position_count ? row.querySelector('td').textContent.includes('30D EMBARGO') && row.querySelectorAll('td')[1].textContent === p.sector && row.querySelector('.short-badge') : row.querySelector('td').textContent === `${p.ticker} SHORT`);
     assert.ok(row, `${p.ticker} short holding is rendered`);
     assert.equal(row.querySelector('.short-badge').textContent, 'SHORT');
     const locked = /^LOCKED-SHORT-#[1-9][0-9]*$/.test(p.ticker);
@@ -50,7 +50,7 @@ function verifyShortWeights(h, snapshot) {
   assert.ok(h.text('h-daily').includes(signed(snapshot.live.daily_return)));
   assert.ok(h.text('h-daily-spy').includes(signed(snapshot.live.benchmark_daily_return)));
   assert.ok(h.text('h-daily-iwm').includes(signed(snapshot.live.benchmark_daily_return_iwm)));
-  assert.ok(h.text('hedged-regime').includes(snapshot.regime.sleeve));
+  assert.ok(h.text('hedged-regime').includes(snapshot.regime.sleeve === 'DEFENSIVE_MACRO' ? 'Defensive Macro Sleeve' : snapshot.regime.sleeve));
   assert.ok(h.text('hedged-regime').includes(snapshot.regime.state.replaceAll('_', ' ').toUpperCase()));
   assert.ok(chart.options.plugins.zoom.zoom.wheel.enabled);
   h.run('setTheme(true); setTheme(false);');
@@ -62,7 +62,7 @@ function verifyShortWeights(h, snapshot) {
   const rendered = h.text('hedged-holdings');
   assert.match(rendered, /Long Equity Book.*Macro ETF Sleeve.*Short Overlay/);
   for (const p of snapshot.holdings.positions) {
-    assert.ok(rendered.includes(p.ticker), p.ticker);
+    assert.ok(rendered.includes(p.position_count ? '30D EMBARGO' : p.ticker), p.ticker);
   }
   verifyShortWeights(h, snapshot);
   assert.doesNotMatch(rendered, /NaN|undefined|null/);
@@ -70,13 +70,14 @@ function verifyShortWeights(h, snapshot) {
   // Exercise both displays even when the published short sleeve is empty.
   const masked = structuredClone(snapshot);
   masked.holdings.positions = [
-    {ticker: 'AAA', side: 'LONG', weight: .5, target_weight: .5},
+    {ticker: 'LOCKED-MACRO', position_count: 2, side: 'LONG', weight: .5, target_weight: .5},
     {ticker: 'BBB', side: 'SHORT', weight: -.125, target_weight: -.10},
     {ticker: 'LOCKED-SHORT-#1', side: 'SHORT', weight: -.125, target_weight: -.05},
   ].map(p => ({...p, sector: 'Energy', value: p.weight * masked.nav}));
   Object.assign(masked, {gross_exposure: .75, net_exposure: .25, cash_weight: .75,
     cash: .75 * masked.nav, sector_weights: {Energy: .25}});
   const maskedHarness = await harness('?account=hedged', {'institutional_hedged_snapshot.json': masked});
+  assert.match(maskedHarness.text('hedged-holdings'), /DEFENSIVE MACRO SLEEVE.*2 positions/);
   verifyShortWeights(maskedHarness, masked);
   assert.doesNotMatch(maskedHarness.text('hedged-holdings'), /NaN|undefined|null/);
   assert.equal(maskedHarness.errors.length, 0);
@@ -87,7 +88,7 @@ function verifyShortWeights(h, snapshot) {
   assert.equal(alias.document.getElementById('view-tabs').hidden, false);
   assert.ok(alias.text('history-title').includes('Hedged'));
   assert.ok(alias.text('history-book').includes('$10,000'));
-  assert.ok(alias.text('history-note').includes('Completed exits and holdings past the 7-day embargo window are fully unmasked'));
+  assert.ok(alias.text('history-note').includes('Completed exits and holdings past the 30-day embargo window are fully unmasked'));
   assert.ok(alias.document.getElementById('history-body').children.length > 0);
   for (const account of ['shadow', 'hedged', 'institutional', 'hedged', '']) {
     await h.run(`loadModelData(${JSON.stringify(account)})`);

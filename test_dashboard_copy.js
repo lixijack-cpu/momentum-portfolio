@@ -165,7 +165,7 @@ function inspectStrings(h) {
 }
 
 async function verify(h,account,s) {
-  const sim=!!account, scale=sim?500:1, live=s.live, head=s.headline, n=s.holdings.positions.length;
+  const sim=!!account, scale=sim?500:1, live=s.live, head=s.headline, n=s.holdings.positions.reduce((total,p)=>total+(p.position_count || 1),0);
   const type=label(account), name=sim?account[0].toUpperCase()+account.slice(1):'Retail';
   // The selected hero view persists across book switches and drives the main chart.
   h.run("swapHeroCards('backtest')");
@@ -254,7 +254,7 @@ async function verify(h,account,s) {
     assert.equal(h.text('rb-eq-wt'),Math.round(r.equity_weight*100)+'%');
     assert.equal(h.text('rb-cash'),Math.round(r.cash_weight*100)+'%');
     assert.equal(shown('rb-macro-seg'),r.macro_etf_weight>0);
-    if(r.macro_etf_weight>0) assert.equal(h.text('rb-macro-wt'),Math.round(r.macro_etf_weight*100)+'%');
+    if(r.macro_etf_weight>0) assert.equal(h.text('rb-macro-wt'),(r.macro_holdings.includes('LOCKED-MACRO')?'Defensive Macro Sleeve · ':'')+Math.round(r.macro_etf_weight*100)+'%');
     if(r.macro_signal_longs.every(t=>!r.macro_holdings.includes(t))) {
       assert.equal(h.text('rb-signal-label'),'Macro signal (unheld):');
       assert.equal(h.text('rb-longs'),r.macro_signal_longs.join(', '));
@@ -265,16 +265,17 @@ async function verify(h,account,s) {
   }
   for(const r of s.crash_table) for(const v of [r.period,pct(r.strategy,1),pct(r.spy,1),r.edge_pp.toFixed(1)+'pp']) includes(h.text('crash-body'),v,'stress-window value');
   for(const r of s.crash_table) for(const k of ['strategy_max_drawdown_monthly','spy_max_drawdown_monthly']) if(r[k]!=null) includes(h.text('crash-body'),pct(r[k],1),'month-end stress-window value');
-  const locked=s.holdings.positions.filter(p=>/^LOCKED-#\d+$/.test(p.ticker));
+  const locked=s.holdings.positions.filter(p=>p.ticker.startsWith('LOCKED-'));
   for(const p of locked) { assert.equal(p.price,null,p.ticker+' price'); assert.equal(p.shares,null,p.ticker+' shares'); }
-  if(locked.length) includes(h.text('hold-disclaimer'),'Active positions are embargoed for 7 days to protect live execution','embargo note');
+  if(locked.length) includes(h.text('hold-disclaimer'),'Active positions are embargoed for 30 days to protect live execution','embargo note');
 
   // All position rows, including collapsed ones, must retain prices/nulls and values.
   h.document.getElementById('holdings').querySelector('.show-all')?.click();
   const rows=h.document.getElementById('holdings').querySelectorAll('.holding');
-  assert.equal(rows.length,n);
+  assert.equal(rows.length,s.holdings.positions.length);
   for(const p of s.holdings.positions) {
-    const row=rows.find(r=>r.querySelector('.tkr').textContent===p.ticker); assert.ok(row,p.ticker);
+    const row=rows.find(r=>p.position_count ? r.querySelector('.co').textContent===p.name
+      : r.querySelector('.tkr').textContent===p.ticker); assert.ok(row,p.ticker);
     includes(normalize(row.textContent),dollars(p.value*scale,2)+' value',p.ticker);
     if(p.shares===null) assert.doesNotMatch(row.textContent,/\bshares\b/);
     if(p.price===null) assert.doesNotMatch(row.textContent,/\bprice\b/);
@@ -294,9 +295,9 @@ async function verify(h,account,s) {
   assert.equal(missing,'S&P 500 comparison unavailable for this date; select Live Track for the live-window benchmark');
   await h.run(`loadHistory(${JSON.stringify(account)})`);
   if(locked.length > 0) {
-    includes(h.text('hold-embargo-explainer'),'7-Day Execution Embargo','embargo explainer');
+    includes(h.text('hold-embargo-explainer'),'30-Day Execution Embargo','embargo explainer');
     includes(h.text('hold-embargo-explainer'),'immediately upon exit in the Trade Journal','embargo unmasking');
-    includes(h.text('history-note'),'Completed exits and holdings past the 7-day embargo window are fully unmasked','journal unmasking');
+    includes(h.text('history-note'),'Completed exits and holdings past the 30-day embargo window are fully unmasked','journal unmasking');
   }
   if(sim) {
     for(const id of ['model-description','view-overview','view-journal','pill-sub']) assert.doesNotMatch(h.text(id),/\bretail\b|10-Stock|\bfunded\b/i,id);

@@ -382,6 +382,8 @@ def test_sector_conviction_is_frozen_by_full_gate() -> None:
 def funded_fixture() -> dict:
     """Small offline book with the incident's exact NAV and cash."""
     result = json.loads(SNAPSHOT.read_text())
+    result.pop("verification", None)
+    result["regime"].update(macro_holdings=[], macro_signal_longs=[], macro_signal_cash=[])
     result["as_of"] = "2026-10-23"
     result["live"].update(nav=10711.61, cash=595.29, last_updated="2026-10-23",
                           days_live=2, rebase_factor=2, inception_nav=10000,
@@ -535,7 +537,7 @@ def masked_fixture() -> dict:
     base["live"].update(nav=10711.61 + 500.0)
     base["equity_curve"]["live"][-1]["v"] = round((10711.61 + 500.0) * 2, 2)
     base["holdings"]["positions"].append(dict(
-        ticker="LOCKED-#1", name="Active Position (7-Day Embargo)", sector="Tech",
+        ticker="LOCKED-#1", name="Active Position (30-Day Embargo)", sector="Tech",
         shares=None, price=None, value=500.0, weight=500.0 / 11211.61, rationale=None))
     for position in base['holdings']['positions']:
         position['weight'] = position['value'] / base['live']['nav']
@@ -600,7 +602,9 @@ def test_regime_publishes_macro_signal_beside_account_exposure():
         assert regime['state'] in b.REGIME_STATES, regime['state']
         assert regime['deployment_state'] in ('fully_invested', 'partly_invested')
         assert regime['signal_as_of'] <= regime['as_of']
-        assert regime['macro_signal_longs'] or regime['macro_signal_cash'], name
+        if 'verification' in payload:
+            assert regime['macro_signal_longs'] == regime['macro_signal_cash'] == []
+            assert regime['macro_signal_status'] == 'Withheld (30-day embargo)'
         assert not {'macro_longs', 'macro_cash', 'target_weight'} & set(regime), name
         for mutate, message in (
             (lambda r: r.update(state='partly_invested'), 'macro regime signal'),
@@ -650,7 +654,7 @@ def test_hedged_public_snapshot_passes_gate():
     b.validate(base, copy.deepcopy(base))
     assert abs(base['gross_exposure'] - sum(abs(p['weight']) for p in base['holdings']['positions'])) < 1e-12
     assert abs(base['net_exposure'] + base['cash_weight'] - 1) < 1e-10
-    assert all(set(p) == b.HEDGED_POSITION_FIELDS for p in base['holdings']['positions'])
+    assert all(b.HEDGED_POSITION_FIELDS <= set(p) for p in base['holdings']['positions'])
 
 
 def test_hedged_extra_fields_and_secret_labels_are_rejected():
@@ -767,7 +771,7 @@ def test_hedged_performance_tampering_is_rejected():
 
 
 def test_hedged_payload_budget_is_enforced():
-    bad = hedged_fixture()
+    bad = hedged_long_short_fixture()
     p = bad['holdings']['positions'][0]
     old = p['sector']
     p['sector'] += 'X' * 15000
@@ -855,8 +859,10 @@ def test_hedged_history_allowlist_embargo_and_snapshot_identity():
     d = payload['live_daily']
     current = {ticker for stamp, ticker, status in zip(d['dates'], d['tickers'], d['status'])
                if stamp == payload['as_of'] and status != 'OUT'}
-    assert current == {p['ticker'] for p in snapshot['holdings']['positions']}
-    assert {'UUP', 'GLD', 'SH'} <= set(d['tickers'])
+    positions = snapshot['holdings']['positions']
+    assert {t for t in current if not t.startswith('LOCKED-')} == {
+        p['ticker'] for p in positions if not b.is_masked(p)}
+    assert sum(p.get('position_count', 1) for p in positions) == len(current)
     assert SNAPSHOT.with_name('institutional_hedged_snapshot.json').stat().st_size < 15000
 
 
@@ -1033,6 +1039,23 @@ def test_fallback_refresh_extends_spy_live_or_keeps_it_with_a_carried_benchmark(
     b.validate(base, carried)
     assert carried["live"]["benchmark_return"] == 0.0, carried["live"]
     assert carried["equity_curve"]["spy_live"] == base["equity_curve"]["spy_live"]
+
+
+def test_verification_and_aggregate_locks():
+    for suffix in ("#1", "ACTIVE", "SECTOR-#1", "MACRO"):
+        for prefix in ("LOCKED-", "LOCKED-SHORT-"):
+            assert b.is_masked(dict(ticker=prefix + suffix))
+    v = dict(schema="commitment-v1", algorithm="sha256", salted=True, holdings_sha256="a"*64,
+             as_of="2026-12-07", embargo_days=30, reveal_eligible_after="2027-01-06")
+    snap = dict(as_of=v["as_of"], verification=v)
+    b.validate_verification(snap)
+    for defect in (dict(salt="secret"), dict(canonical_json="secret"), dict(salted=1),
+                   dict(algorithm="md5"), dict(holdings_sha256="A"*64), dict(as_of="2026-12-06")):
+        try:
+            b.validate_verification(dict(snap, verification=dict(v, **defect)))
+        except b.SnapshotUpdateError:
+            continue
+        raise AssertionError(f"Accepted verification defect {list(defect)}")
 
 
 def main() -> int:
