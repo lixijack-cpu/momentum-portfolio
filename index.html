@@ -1558,7 +1558,9 @@ function swapHeroCards(view) {
     setCard('k-cagr', {
       label: `${liveLabel()} Return`,
       value: signedPct(live.since_inception_return),
-      foot: `${simulatedBook() ? 'Source NAV' : 'NAV'} ${money2(live.nav)} · Live start ${live.inception_date}`,
+      foot: `NAV ${money2(live.nav * CFG.scale)}`
+        + (CFG.scale > 1 ? ` (${CFG.scale}× of ${money(live.inception_nav)} source)` : '')
+        + ` · Live start ${live.inception_date}`,
       hue: signHue(live.since_inception_return)
     });
     setCard('k-sharpe', {
@@ -1726,8 +1728,7 @@ function renderEquity(s) {
   const mode = equityMode(s);
   const scale = CFG.scale;
   const C = themeColors();
-  // Every series goes through this one mapper, so the vs-SPY tooltip below stays a
-  // ratio of two equally scaled numbers. Scaling only one of them would corrupt it.
+  // Portfolio and benchmark points share the same display units in both views.
   const toXY = arr => arr.map(p => ({x: new Date(p.d + 'T00:00:00Z').getTime(), y: p.v * scale,
     ...(p.syntheticAnchor ? {syntheticAnchor: true} : {})}));
   const ec = s.equity_curve;
@@ -1861,6 +1862,14 @@ function renderEquity(s) {
                 return mode === 'live'
                   ? 'S&P 500 comparison unavailable for this date'
                   : 'S&P 500 comparison unavailable for this date; select Live Track for the live-window benchmark';
+              }
+              if (mode === 'live') {
+                const base = s.live.inception_nav * scale;
+                const portRet = port.parsed.y / base - 1;
+                const benchRet = bench / base - 1;
+                const excess = portRet - benchRet;
+                const excessBps = Math.round(excess * 10000);
+                return `Excess vs ${benchLabel}: ${signedPct(excess, 2)} (${excessBps >= 0 ? '+' : ''}${excessBps} bps)`;
               }
               const rel = port.parsed.y / bench - 1;
               return `Relative curve value vs ${benchLabel}: ${signedPct(rel, 1)}`;
@@ -2999,10 +3008,15 @@ async function loadHistory(account) {
   book.hidden = false;
   book.textContent = `${CFG.label} · ${account === 'hedged' ? '$10,000 Paper Simulation' : decoded.isWeight ? 'Model target history' : 'Paper ledger'}`;
   document.getElementById('history-note').textContent = (decoded.isWeight
-    ? 'Model-target history may extend before live start. Holding periods use calendar days. Cumulative contributions sum available daily observations; missing observations remain blank.'
+    ? 'Holding periods use calendar days. Cumulative contributions sum available daily observations.'
     : account === 'hedged'
       ? '$10,000 paper simulation with fractional long and short holdings. BUY/SELL identify long entries/exits; SHORT/COVER identify short entries/exits. Daily and cumulative P&L describe position marks; cash interest and borrow fees are accounted for in NAV. Holding periods use calendar days and cumulative P&L resets after complete exit.'
       : 'Paper-account journal. Initial entries, partial additions (BUY), partial trims (SELL), and final exits are logged individually by trade date; holding periods (calendar days) and cumulative P&L accrue continuously across the unbroken holding spell from initial entry through complete exit.')
+    + (account === 'institutional' && decoded.isWeight
+      ? ' From 2026-07-24 through 2026-11-16, rebalance rows show target weights only (— for daily P&L).'
+        + ' Daily marks begin on 2026-11-17. Returns and contributions require two consecutive closing marks.'
+        + ' Summed contributions (pp) cover only those observed sessions and do not reconcile to the since-inception NAV return.'
+      : '')
     + ' Published trade prices use recorded market-close prices. ' + HISTORY_EMBARGO_NOTE;
 
   populateHistoryMonths();

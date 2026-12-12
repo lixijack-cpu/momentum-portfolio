@@ -41,7 +41,9 @@ function verifyLiveChart(h,s,scale,type) {
     const bench=c.data.datasets.find(d=>d.role==='bench').data;
     near(bench[0].y,live.inception_nav*scale,1e-9,'S&P 500 (Live) base');
     near(bench.at(-1).y/bench[0].y-1,live.benchmark_return,1e-4,'S&P 500 (Live) equals the S&P 500 card');
-    assert.match(tip.afterBody([lastLive]),/^Relative curve value vs S&P 500 \(Live\): [+-]\d+\.\d%$/);
+    const excessTip=tip.afterBody([lastLive]), bps=Math.round(live.excess_return*10000);
+    assert.match(excessTip,/^Excess vs S&P 500 \(Live\): [+-]\d+\.\d{2}% \([+-]\d+ bps\)$/);
+    assert.equal(excessTip,`Excess vs S&P 500 (Live): ${signed(live.excess_return)} (${bps>=0?'+':''}${bps} bps)`);
     includes(h.text('curve-sub'),'same window as the S&P 500 card','live benchmark basis');
   } else {
     assert.equal(tip.afterBody([lastLive]),'S&P 500 comparison unavailable for this date');
@@ -187,6 +189,11 @@ async function verify(h,account,s) {
   const chart=equityChart(h);
   assert.equal(chart.$mode,'backtest');
   assert.deepEqual(chart.data.datasets.map(d=>d.label).join('|'),`S&P 500|Walk-forward backtest|2026 simulation|${type}`);
+  const historicalLine=chart.data.datasets.find(d=>d.role==='backtest');
+  const historicalPoint=historicalLine.data.at(-1);
+  const historicalSpy=chart.data.datasets.find(d=>d.role==='bench').data.find(p=>p.x===historicalPoint.x);
+  const historicalTip=chart.options.plugins.tooltip.callbacks.afterBody([{dataset:historicalLine,parsed:historicalPoint}]);
+  assert.equal(historicalTip,`Relative curve value vs S&P 500: ${signed(historicalPoint.y/historicalSpy.y-1,1)}`);
   includes(h.text('curve-title'),dollars(live.inception_nav*scale),'chart base');
   includes(h.text('rebase-note'),dollars(live.inception_nav),'unscaled starting NAV');
   if(sim) includes(h.text('rebase-note'),dollars(live.inception_nav*scale),'display notional');
@@ -209,9 +216,8 @@ async function verify(h,account,s) {
     assert.equal(h.text('k-cagr'),signed(live.since_inception_return));
     assert.equal(h.text('k-sharpe'),signed(live.benchmark_return));
     assert.equal(h.text('k-dd'),live.benchmark_return_iwm!=null?signed(live.benchmark_return_iwm):'—');
-    includes(h.text('k-cagr-foot'),dollars(live.nav,2),'live hero source NAV');
-    if(sim) includes(h.text('k-cagr-foot'),'Source NAV','unscaled source NAV label');
-    includes(h.text('k-cagr-foot'),`Live start ${live.inception_date}`,'live start');
+    const scaleNote=scale>1?` (${scale}× of ${dollars(live.inception_nav)} source)`:'';
+    assert.equal(h.text('k-cagr-foot'),`NAV ${dollars(live.nav*scale,2)}${scaleNote} · Live start ${live.inception_date}`);
     includes(h.text('k-sharpe-foot'),`${Math.round(live.excess_return*10000)} bps`,'SPY return difference');
     if(live.excess_return_iwm!=null) includes(h.text('k-dd-foot'),`${Math.round(live.excess_return_iwm*10000)} bps`,'IWM return difference');
     for (const id of ['k-sharpe-foot', 'k-dd-foot']) includes(h.text(id), `${live.inception_date} to ${live.last_updated}`, 'per-track benchmark window');
@@ -294,6 +300,12 @@ async function verify(h,account,s) {
   const missing=chart.options.plugins.tooltip.callbacks.afterBody([{dataset:{label:type},parsed:{x:0,y:1}}]);
   assert.equal(missing,'S&P 500 comparison unavailable for this date; select Live Track for the live-window benchmark');
   await h.run(`loadHistory(${JSON.stringify(account)})`);
+  if(account==='institutional') {
+    for(const phrase of ['2026-07-24 through 2026-11-16','target weights only (— for daily P&L)',
+      'Daily marks begin on 2026-11-17','do not reconcile to the since-inception NAV return']) {
+      includes(h.text('history-note'),phrase,'institutional attribution coverage');
+    }
+  } else assert.doesNotMatch(h.text('history-note'),/2026-11-17/);
   if(locked.length > 0) {
     includes(h.text('hold-embargo-explainer'),'30-Day Execution Embargo','embargo explainer');
     includes(h.text('hold-embargo-explainer'),'immediately upon exit in the Trade Journal','embargo unmasking');
