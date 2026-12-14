@@ -122,14 +122,16 @@ assert.equal(
   'Priced as of 2026-09-15 · Target rebalance date 2026-05-31 · Model scan 2026-09-15 · Latest SEC filing 2026-08-06',
 );
 
-const rows = element('holdings').children;
+assert.match(element('holdings').children.at(-1).innerHTML, /Cash &amp; T-Bill Reserve.*— · —/);
+const investedRows = () => element('holdings').children.filter(row => row.className === 'holding');
+const rows = investedRows();
 assert.equal(rows.length, 3);
 const rowHtml = rows.map(row => row.innerHTML);
 const tickers = rowHtml.map(html => html.match(/<div class="tkr">([^<]+)<\/div>/)[1]);
 assert.deepEqual(tickers, ['FAF', 'NGVT', 'MLI']);
 assert.ok(rowHtml[0].includes('First American Financial'));
 assert.ok(rowHtml[0].includes('Finance'));
-assert.ok(rowHtml[0].includes('10.9%'));
+assert.ok(rowHtml[0].includes('10.93%'));
 assert.ok(rowHtml[0].includes('15 shares'));
 assert.ok(rowHtml[0].includes('$73.15 price'));
 assert.ok(rowHtml[0].includes('$1,097.25 value'));
@@ -146,12 +148,12 @@ aggregate.holdings.positions = ['LOCKED-SECTOR-#1', 'LOCKED-ACTIVE', 'LOCKED-MAC
   ...fixture.holdings.positions[0], ticker, shares: null, price: null, position_count: 2,
 }));
 context.renderHoldings(aggregate);
-for (const row of element('holdings').children) {
+for (const row of investedRows()) {
   assert.match(row.innerHTML, /30D EMBARGO/);
   assert.match(row.innerHTML, /2 positions/);
   assert.doesNotMatch(row.innerHTML, /NaN|undefined|null/);
 }
-assert.match(element('holdings').children.at(-1).innerHTML, /DEFENSIVE MACRO SLEEVE/);
+assert.match(investedRows().at(-1).innerHTML, /class="chip">30D EMBARGO<\/span>/);
 const missingPrice = structuredClone(fixture);
 delete missingPrice.holdings.positions[0].price;
 assert.throws(
@@ -167,7 +169,7 @@ instFixture.holdings.positions = [
 ];
 context.CFG = {scale: 500, base: 5_000_000};
 context.renderHoldings(instFixture);
-const instRows = element('holdings').children;
+const instRows = investedRows();
 assert.equal(instRows.length, 1);
 assert.ok(instRows[0].innerHTML.includes('$61.12 price'));
 assert.ok(instRows[0].innerHTML.includes('$46,145.00 value'));
@@ -180,7 +182,7 @@ shadowFixture.holdings.positions = [
 ];
 context.CFG = {scale: 500, base: 5_000_000};
 context.renderHoldings(shadowFixture);
-const shadowRows = element('holdings').children;
+const shadowRows = investedRows();
 assert.equal(shadowRows.length, 1);
 assert.ok(shadowRows[0].innerHTML.includes('$200,855.00 value'));
 assert.ok(!shadowRows[0].innerHTML.includes('shares'));
@@ -227,6 +229,7 @@ const historyContext = vm.createContext({
   },
   money2,
   esc: context.esc,
+  countLabel: vm.runInContext('countLabel', context),
 });
 vm.runInContext(historySource, historyContext, {filename: 'index.html#TradeJournal'});
 
@@ -326,7 +329,8 @@ const hedgedColumns = ['dates', 'tickers', 'sides', 'shares', 'prices', 'values'
 historyContext.hedgedFixture = {live_daily: Object.fromEntries(hedgedColumns.map((c, i) => [c, hedgedRows.map(r => r[i])]))};
 vm.runInContext('const decodedH = decodeHistory(hedgedFixture); historyRows = decodedH.rows; historyRows.isWeight = decodedH.isWeight; renderHistory();', historyContext);
 const hedgedHtml = historyElement('history-body').children.map(row => row.innerHTML).join('\n');
-assert.match(hedgedHtml, /short-badge/);
+assert.doesNotMatch(hedgedHtml, /short-badge|1 days\b/);
+assert.match(hedgedHtml, />1 day</);
 assert.match(hedgedHtml, /status-in">SHORT/);
 assert.match(hedgedHtml, /status-out">COVER/);
 assert.match(hedgedHtml, /status-in">BUY/);
@@ -340,7 +344,7 @@ assert.ok(vm.runInContext("decodedH.rows.filter(r => r.ticker.startsWith('LOCKED
 assert.equal(vm.runInContext("decodedH.rows.find(r => r.ticker === 'MISSING' && r.status === 'OUT').cumPnl", historyContext), null);
 assert.equal(vm.runInContext("decodedH.rows.find(r => r.ticker === 'SHORT' && r.date === '2026-11-13').cumPnl", historyContext), 0);
 assert.equal(vm.runInContext("decodedH.rows.find(r => r.ticker === 'SHORT' && r.date === '2026-11-14').cumPnl", historyContext), 0.82);
-const profitableCover = historyElement('history-body').children.find(r => /2026-11-12/.test(r.innerHTML) && /ticker-cell">SHORT /.test(r.innerHTML));
+const profitableCover = historyElement('history-body').children.find(r => /2026-11-12/.test(r.innerHTML) && /ticker-cell">SHORT</.test(r.innerHTML));
 assert.match(profitableCover.innerHTML, /edge-pos/);
 assert.match(profitableCover.innerHTML, /\+\$23\.95/);
 historyElement('history-ticker').value = 'COVER';

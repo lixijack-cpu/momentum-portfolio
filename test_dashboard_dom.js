@@ -149,6 +149,30 @@ if (require.main === module) {
     h.context.navigator = {clipboard: {writeText: async text => { copied = text; }}};
     await h.document.getElementById('hold-copy').onclick();
     assert.equal(copied, hash);
-    console.log('PASS dashboard DOM commitment display and clipboard');
+    h.run("swapHeroCards('backtest')");
+    const markers = h.run('equityChart.options.plugins.eventLines');
+    const plugin = h.run('eventLines');
+    for (const width of [1200, 300, 230]) {
+      const rectangles = [];
+      const noop = () => {};
+      const ctx = {save: noop, restore: noop, beginPath: noop, setLineDash: noop,
+        moveTo: noop, lineTo: noop, stroke: noop, fill: noop, fillText: noop,
+        measureText: text => ({width: text.length * 6}),
+        roundRect: (x, y, w, height) => rectangles.push({x, y, w, height})};
+      const start = Date.parse('2005-12-01'), end = Date.parse(s.as_of);
+      const scale = {getPixelForValue: t => (t - start) / (end - start) * width};
+      plugin.afterDatasetsDraw({ctx, chartArea: {left: 0, right: width, top: 0, bottom: 200},
+        scales: {x: scale}}, {}, markers);
+      assert.equal(rectangles.length, 4);
+      rectangles.forEach((r, i) => {
+        assert.ok(r.x >= 0 && r.x + r.w <= width);
+        for (const prev of rectangles.slice(0, i)) {
+          assert.ok(r.x >= prev.x + prev.w || r.x + r.w <= prev.x ||
+            r.y >= prev.y + prev.height || r.y + r.height <= prev.y, 'historical labels overlap');
+        }
+      });
+    }
+    assert.ok(h.run('sectorChart.options.layout.padding.right') >= 16);
+    console.log('PASS dashboard commitment display, clipboard and responsive chart annotations');
   })().catch(err => { console.error(err); process.exitCode = 1; });
 }

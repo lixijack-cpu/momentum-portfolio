@@ -77,7 +77,7 @@ function verifyShortWeights(h, snapshot) {
   Object.assign(masked, {gross_exposure: .75, net_exposure: .25, cash_weight: .75,
     cash: .75 * masked.nav, sector_weights: {Energy: .25}});
   const maskedHarness = await harness('?account=hedged', {'institutional_hedged_snapshot.json': masked});
-  assert.match(maskedHarness.text('hedged-holdings'), /DEFENSIVE MACRO SLEEVE.*2 positions/);
+  assert.match(maskedHarness.text('hedged-holdings'), /Defensive Macro Sleeve.*2 positions/);
   verifyShortWeights(maskedHarness, masked);
   assert.doesNotMatch(maskedHarness.text('hedged-holdings'), /NaN|undefined|null/);
   assert.equal(maskedHarness.errors.length, 0);

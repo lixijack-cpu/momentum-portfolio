@@ -20,6 +20,7 @@ import re
 import subprocess
 import sys
 import tempfile
+from datetime import date, timedelta
 from pathlib import Path
 from unittest.mock import patch
 
@@ -849,6 +850,45 @@ def validate_hedged_history(payload):
             assert d['prices'][i] > 0 and d['shares'][i] != 0
             assert (d['shares'][i] < 0) == (side == 'SHORT')
             assert math.isclose(d['values'][i], d['shares'][i] * d['prices'][i], abs_tol=1e-8)
+
+
+def assert_retail_execution_embargo(daily, as_of):
+    """A named recent buy may be disclosed only after the holding spell closes."""
+    cutoff = (date.fromisoformat(as_of) - timedelta(days=30)).isoformat()
+    latest_exit = {}
+    active = set()
+    buys = []
+    for stamp, ticker, status in zip(daily["dates"], daily["tickers"], daily["status"]):
+        if ticker.startswith("LOCKED-"):
+            continue
+        if status == "OUT":
+            latest_exit[ticker] = max(stamp, latest_exit.get(ticker, ""))
+        elif stamp == as_of:
+            active.add(ticker)
+        if status == "IN" and stamp > cutoff:
+            buys.append((stamp, ticker))
+    for stamp, ticker in buys:
+        assert ticker not in active and latest_exit.get(ticker, "") >= stamp, (
+            f"Active Retail execution inside the disclosure window on {stamp}")
+
+
+def test_retail_history_withholds_recent_open_spells_and_additions():
+    published = json.loads(SNAPSHOT.with_name("retail_holdings_history.json").read_text())["live_daily"]
+    as_of = json.loads(SNAPSHOT.read_text())["as_of"]
+    assert max(published["dates"]) == as_of
+    assert_retail_execution_embargo(published, as_of)
+
+    # The holding is older than the window. A second acquisition is still private.
+    history = dict(dates=["2026-01-01", "2026-01-23", "2026-02-02"],
+                   tickers=["EXAMPLE"] * 3, status=["IN", "IN", "HOLD"])
+    try:
+        assert_retail_execution_embargo(history, "2026-02-02")
+    except AssertionError:
+        pass
+    else:
+        raise AssertionError("The journal gate accepted an identifiable add-on buy")
+    history["status"][-1] = "OUT"
+    assert_retail_execution_embargo(history, "2026-02-02")
 
 
 def test_hedged_history_allowlist_embargo_and_snapshot_identity():

@@ -3,10 +3,14 @@
 **Live Dashboard:** [lixijack-cpu.github.io/momentum-portfolio](https://lixijack-cpu.github.io/momentum-portfolio/)
 
 A systematic, point-in-time US equity strategy combining fundamental and market signals with
-dynamic regime-based risk management. Rebalanced monthly (no margin or direct shorting on public tracks; may hold long inverse macro ETFs). Since 2026-11-09, in trend-off
-and high-volatility regimes the retail paper account also holds a crisis-type macro ETF basket (gold,
-Treasuries, the US dollar, or an inverse S&P 500 fund, each held long) in up to half of its cash floor.
-The backtested results below predate this sleeve and do not include it.
+dynamic regime-based risk management. Equity exposure steps down in defensive regimes.
+
+| Track | Mandate |
+|---|---|
+| Retail | Integer-share paper account. Since November 2026 it can invest a portion of its cash reserve in cross-asset hedges including gold, Treasuries, the US dollar (USD), and defensive equity hedges. The backtest predates this sleeve. |
+| Institutional | Simulated diversified equity portfolio with monthly model targets and daily closing marks. |
+| Institutional Hedged | Experimental simulated long/short portfolio with a macro ETF sleeve and a short overlay. |
+| Shadow | Simulated alternative sizing model that controls tail drawdown. Its forward track follows a fixed target basket. |
 
 **Backtested Performance (Dec 2005 – Jun 2026, 247 out-of-sample months, net of costs)**
 
@@ -32,8 +36,10 @@ The 2011 EU debt crisis is reported even though the strategy underperformed the 
 that window. A stress table in which every row wins is not a stress table.
 
 Portfolio-level figures (NAV, returns, drawdowns, sector weights) are published after each
-close. Individual positions entered within the last 7 days are embargoed to protect live
-execution and are revealed once that window passes or the position is closed.
+close. A 30-day execution embargo protects active positions. Adding shares to an open
+position restarts its window. Completed exits are disclosed.
+Each book publishes a daily salted SHA-256 commitment to its unmasked holdings. Once eligible
+for disclosure, the underlying book and salt can be used to verify the original digest.
 
 ## Files
 

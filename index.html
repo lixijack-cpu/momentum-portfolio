@@ -434,6 +434,11 @@ tbody tr:hover{background:var(--hover-wash)}
   display:flex;justify-content:space-between;align-items:flex-start;
   gap:16px;flex-wrap:wrap;
 }
+#history-ticker{width:min(240px,100%)}
+#history-table-wrap{max-width:100%;overflow-x:auto}
+#history-table-wrap th{white-space:normal;line-height:1.3;letter-spacing:.04em}
+#history-table-wrap th,#history-table-wrap td{padding:10px 6px}
+#history-body td:first-child{white-space:nowrap;font-variant-numeric:tabular-nums}
 .history-tools{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:18px 0 4px}
 .field{
   font:inherit;font-size:.78rem;color:var(--ink);
@@ -506,14 +511,16 @@ select.field{cursor:pointer;padding-right:10px}
 /* ---------- holdings ---------- */
 .holding{
   display:grid;
-  grid-template-columns:74px minmax(0,1fr) auto 132px;
+  grid-template-columns:90px minmax(0,1fr) auto 132px;
   gap:14px;align-items:center;
   padding:12px 8px;border-bottom:1px solid var(--row-border);
   transition:background .18s;
 }
 .holding:last-child{border-bottom:0}
+.reserve-row{display:flex;justify-content:space-between;gap:12px;align-items:baseline;padding:12px 8px;border-top:1px solid var(--border);color:var(--ink-2);font-size:.82rem}
+.reserve-row .num{white-space:nowrap}
 .holding:hover{background:var(--hover-wash)}
-.tkr .chip{display:inline-block;max-width:100%;box-sizing:border-box;text-align:center;white-space:normal;padding:4px}
+.tkr .chip{display:inline-block;max-width:100%;box-sizing:border-box;text-align:center;white-space:nowrap;padding:4px}
 .tkr{font-weight:600;font-size:.94rem}
 .co{color:var(--muted);font-size:.82rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .position-meta{
@@ -661,7 +668,7 @@ footer p{color:var(--muted);font-size:.74rem;max-width:72ch;line-height:1.65}
 
 @media (max-width:720px){
   .chart-box{height:320px}
-  .holding{grid-template-columns:64px minmax(0,1fr);row-gap:8px}
+  .holding{grid-template-columns:84px minmax(0,1fr);row-gap:8px}
   .holding .chip{justify-self:start}
   .holding .tkr .chip{padding:3px}
   .holding .wbar{grid-column:1 / -1}
@@ -752,7 +759,7 @@ footer p{color:var(--muted);font-size:.74rem;max-width:72ch;line-height:1.65}
   <span class="rb-sep">·</span>
   <span>Equities <span id="rb-eq-wt" class="rb-tag">—</span></span>
   <span class="rb-sep" id="rb-macro-sep" hidden>·</span>
-  <span id="rb-macro-seg" hidden>Macro ETFs <span id="rb-macro-wt" class="rb-tag">—</span></span>
+  <span id="rb-macro-seg" hidden><span id="rb-macro-wt" class="rb-tag">—</span></span>
   <span class="rb-sep">·</span>
   <span>Cash <span id="rb-cash" class="rb-tag">—</span></span>
   <span class="rb-sep" id="rb-signal-sep" hidden>|</span>
@@ -921,12 +928,12 @@ footer p{color:var(--muted);font-size:.74rem;max-width:72ch;line-height:1.65}
       <summary>About This Strategy <span class="caret">▼</span></summary>
       <div class="about-body">
         <p>A systematic US equity research dashboard with historical walk-forward results and daily live-track marks. No real capital is deployed.</p>
-        <p>Defensive sleeve: from 2026-11-09, when the regime signal is trend-off or high-volatility, the paper account holds a crisis-type macro ETF basket (gold, Treasuries, the US dollar, or an inverse S&amp;P 500 fund, each held long, no margin or shorting) in up to half of its cash floor; the rest stays in cash. The walk-forward results shown predate this sleeve and do not include it.</p>
+        <p>Defensive sleeve: from 2026-11-09, when the regime signal is trend-off or high-volatility, the paper account holds a crisis-type macro ETF basket (gold, Treasuries, the US dollar (USD), or defensive equity hedges, each held long) using a portion of its cash reserve. The walk-forward results shown predate this sleeve and do not include it.</p>
         <p id="about-book"></p>
         <p id="about-metrics"></p>
         <p>Historical results use point-in-time inputs and modeled transaction costs. A backtest is not an execution record, and simulated returns do not establish achievable trading capacity.</p>
         <p>Research signals and dashboard updates are automated. The dates shown identify the latest published marks; source data and publication can lag.</p>
-        <p>Track-record verification &amp; 30-day execution embargo: Portfolio-level marks (NAV, equity curves, drawdowns, monthly returns, and sector weights) publish live at T+0 after each market close via automated, timestamped Git commits, and published trade prices use recorded market-close prices. New equity and macro positions are grouped during the 30-Day Execution Embargo. The holdings table shows bucket counts, weights and values. Positions unmask automatically once held for 30 days or immediately upon exit in the Trade Journal.</p>
+        <p>Track-record verification &amp; 30-day execution embargo: Portfolio-level marks (NAV, equity curves, drawdowns, monthly returns, and sector weights) publish live at T+0 after each market close via automated, timestamped Git commits, and published trade prices use recorded market-close prices. New equity and macro positions are grouped during the 30-Day Execution Embargo. The holdings table shows bucket counts, weights and values. Adding to an open position restarts the 30-day window. Positions unmask when the window expires or immediately upon exit in the Trade Journal.</p>
         <p id="about-method"></p>
       </div>
     </details>
@@ -956,7 +963,7 @@ footer p{color:var(--muted);font-size:.74rem;max-width:72ch;line-height:1.65}
       <p>Daily salted SHA-256 commitment of unmasked holdings, published at T+0 via timestamped Git commit; full positions &amp; salt reveal after the 30-day embargo for independent verification.</p>
     </div>
       <div class="section-head"><h2>Experimental Long/Short Portfolio</h2><p id="hedged-asof"></p></div>
-      <p class="caption">Simulated institutional forward track. No real capital is deployed. Positions entered within the last 30 calendar days are grouped by side, including macro ETFs. Aggregated shorts show marked weight and signed market value. Exposure totals use marked weights.</p>
+      <p class="caption">Simulated institutional forward track. No real capital is deployed. Positions opened or increased within the last 30 calendar days are grouped by side, including macro ETFs. Aggregated shorts show marked weight and signed market value. Exposure totals use marked weights.</p>
       <div id="hedged-holdings"></div>
     </section>
     <section class="card"><div class="section-head"><h2>Current Sector Weights</h2><p>Net signed weights as fractions of NAV.</p></div><div id="hedged-sectors"></div></section>
@@ -976,7 +983,7 @@ footer p{color:var(--muted);font-size:.74rem;max-width:72ch;line-height:1.65}
         <label class="sr-only" for="history-month">Filter by month</label>
         <select class="field" id="history-month"><option value="">All months</option></select>
         <label class="sr-only" for="history-ticker">Search ticker, side or action</label>
-        <input class="field" id="history-ticker" type="search" placeholder="Search ticker, side or action…"
+        <input class="field" id="history-ticker" type="search" placeholder="Search ticker or action…"
                autocomplete="off" spellcheck="false">
         <button type="button" class="btn-ghost" id="history-export">Export CSV</button>
         <span class="caption" id="history-count" style="margin:0"></span>
@@ -999,7 +1006,7 @@ footer p{color:var(--muted);font-size:.74rem;max-width:72ch;line-height:1.65}
               <th>Date</th><th>Ticker</th><th>Status</th>
               <th id="history-size-head">Shares</th><th>Price</th>
               <th>Value</th><th>Day Return</th><th id="history-daily-pnl-head">Daily P&amp;L</th>
-              <th>Hold (Calendar Days)</th><th id="history-pnl-head">Cum. P&amp;L</th>
+              <th>Hold (calendar days)</th><th id="history-pnl-head">Cum. P&amp;L</th>
             </tr>
           </thead>
           <tbody id="history-body"></tbody>
@@ -1225,16 +1232,16 @@ const riskStat = (label, value, caption) => `<div class="livestat"><div class="k
 function riskWindowText(m, liveBasis = liveLabel()) {
   const basis = m.basis === 'live' ? liveBasis : m.basis === 'simulation' ? 'Simulated' : m.basis === 'backtest' ? 'Backtest' : 'Unavailable';
   const partial = m.partial ? ` · partial ${m.basis === 'live' ? 'live' : 'daily'}` : '';
-  return `${basis}${partial}: ${m.start || '—'} to ${m.end || '—'} · ${m.n} return observations`;
+  return `${basis}${partial}: ${m.start || '—'} to ${m.end || '—'} · ${countLabel(m.n, 'return observation')}`;
 }
 function renderRiskMetrics(s) {
   const {current: q, live: l, quarters} = RiskMetrics.getPerformanceMetrics(s);
   const cards = riskStat(`${q.label} Return`, riskValue(q.ret, signedPct), `S&P 500 ${riskValue(q.spy, signedPct)} · ${q.retBasis === 'monthly' ? 'Published months' : 'Available daily window'}`)
-    + riskStat('Quarter Annualized Sharpe', riskValue(q.sharpe), `${riskSample(q)} · ${q.n} return observations`)
+    + riskStat('Quarter Annualized Sharpe', riskValue(q.sharpe), `${riskSample(q)} · ${countLabel(q.n, 'return observation')}`)
     + riskStat('Quarter Max Drawdown', riskValue(q.maxDD, pct), riskDetails(q))
     + riskStat('Live Since Inception Return', riskValue(l.ret, signedPct), `S&P 500 ${riskValue(l.spy, signedPct)} · since ${s.live.inception_date}`)
     + riskStat('Live Annualized Sharpe', riskValue(l.sharpe), `${riskDetails(l)} · ${riskSample(l)}`)
-    + riskStat('Live Max Drawdown', riskValue(l.maxDD, pct), `${RiskMetrics.getLiveSeries(s).filter(p => !p.syntheticAnchor).length} sessions · ${l.n} daily returns`);
+    + riskStat('Live Max Drawdown', riskValue(l.maxDD, pct), `${countLabel(s.live.days_live, 'trading session')} · ${countLabel(l.n, 'daily return interval')}`);
   const note = `${riskWindowText(q, s.account === 'hedged' ? 'Live (simulated)' : liveLabel())}. Live daily risk: ${l.start || '—'} to ${l.end || '—'}. Annualized metrics require ≥15 daily return observations; rf = 0, 252 sessions/year, sample volatility.`;
   const target = s.account === 'hedged' ? 'hedged-quarterly' : 'live-quarterly-strip';
   document.getElementById(target).innerHTML = '<h3 class="risk-heading">Quarterly &amp; Live Risk Metrics</h3>'
@@ -1398,6 +1405,7 @@ const eventLines = {
     const {ctx, chartArea: area, scales} = chart;
     ctx.save();
     ctx.font = "500 10px 'Inter',sans-serif";
+    const lanes = [];
     events.forEach(ev => {
       const x = scales.x.getPixelForValue(new Date(ev.date).getTime());
       if (x < area.left || x > area.right) return;
@@ -1415,11 +1423,14 @@ const eventLines = {
       const w = ctx.measureText(ev.label).width + 12;
       // Flip the label inward when the marker sits near the right edge.
       const flip = x + w + 6 > area.right;
-      const bx = flip ? x - w - 5 : x + 5;
+      const bx = Math.max(area.left, Math.min(area.right - w, flip ? x - w - 5 : x + 5));
+      let lane = lanes.findIndex(spans => spans.every(([left, right]) => bx + w + 4 <= left || bx >= right + 4));
+      if (lane === -1) lane = lanes.push([]) - 1;
+      lanes[lane].push([bx, bx + w]);
       ctx.fillStyle = opts.labelBg;
       ctx.strokeStyle = ev.color;
       ctx.lineWidth = 1;
-      const by = area.top + 6, bh = 18, r = 5;
+      const by = area.top + 6 + lane * 22, bh = 18, r = 5;
       ctx.beginPath();
       ctx.roundRect(bx, by, w, bh, r);
       ctx.fill();
@@ -1470,11 +1481,11 @@ function renderBookCopy(s) {
   const n = positionCount(positions);
   const sim = simulatedBook();
   const accountText = sim
-    ? `${CFG.label}: ${n} model target names. ${CFG.description} Simulated $10,000 account marked to adjusted closes. `
+    ? `${CFG.label}: ${countLabel(n, 'model target name')}. ${CFG.description} Simulated $10,000 account marked to adjusted closes. `
       + (CFG.fixedTargetSignal && s.holdings.last_rebalance && s.holdings.last_rebalance <= s.live.inception_date
         ? `The target basket is fixed from the ${CFG.fixedTargetSignal} model signal and has not been rebalanced since live start (${s.holdings.last_rebalance}); weights drift with prices.`
         : 'Holdings are reset at each model rebalance; history before each rebalance is frozen and never restated.')
-    : `${CFG.label}: ${n} paper-account holdings with integer-share sizing. The paper account was funded with ${money(s.live.inception_nav)} at live start ${s.live.inception_date}.`;
+    : `${CFG.label}: ${countLabel(n, 'paper-account holding')} with integer-share sizing. The paper account was funded with ${money(s.live.inception_nav)} at live start ${s.live.inception_date}.`;
   document.getElementById('model-description').textContent = accountText;
   document.getElementById('about-book').textContent = accountText;
   document.getElementById('about-metrics').textContent = `Historical results: ${headlineSummary(s.headline)}.`;
@@ -1489,7 +1500,7 @@ function renderBookCopy(s) {
     ? 'Target changes are labeled ADDED and REMOVED. Missing prices or contributions are unavailable, not evidence of execution.'
     : 'BUY and SELL describe paper-account activity only. No real capital is deployed.';
   document.querySelectorAll('#account-tabs .tab').forEach(tab => {
-    if (ACCOUNTS[tab.dataset.account] === CFG) tab.querySelector('.count').textContent = `${n} names`;
+    if (ACCOUNTS[tab.dataset.account] === CFG) tab.querySelector('.count').textContent = `${countLabel(n, 'name')}`;
   });
 }
 
@@ -1545,7 +1556,7 @@ function swapHeroCards(view) {
   banner.hidden = view !== 'live';
   if (view === 'live' && s.headline) {
     const h = s.headline;
-    banner.innerHTML = `<strong>${esc(CFG.label)} — ${esc(liveLabel())} (${positionCount(s.holdings.positions)} ${simulatedBook() ? 'target names' : 'holdings'}):</strong> `
+    banner.innerHTML = `<strong>${esc(CFG.label)} — ${esc(liveLabel())} (${countLabel(positionCount(s.holdings.positions), simulatedBook() ? 'target name' : 'holding')}):</strong> `
       + `Live start ${esc(s.live.inception_date)}; daily marks through ${esc(s.live.last_updated)}. `
       + `Historical window ${esc(h.window_start)} to ${esc(h.window_end)} (${h.months_oos} out-of-sample months): ${esc(headlineSummary(h))}. `
       + 'Historical results do not predict live-track performance.';
@@ -1577,7 +1588,7 @@ function swapHeroCards(view) {
     });
     setCard('k-edge', {
       label: 'Time Horizon',
-      html: `${esc(live.days_live)} <span class="unit">trading sessions</span>`,
+      html: `${esc(live.days_live)} <span class="unit">trading session${live.days_live === 1 ? '' : 's'}</span>`,
       foot: `${liveLabel()} · since ${live.inception_date}`,
       hue: 'v-violet'
     });
@@ -1653,7 +1664,7 @@ function renderPill(s) {
     document.getElementById('pill-nav').textContent =
       `${money2(live.nav * CFG.scale)} · ${signedPct(live.since_inception_return)}`;
     document.getElementById('pill-sub').textContent =
-      `${liveLabel()} · Daily mark ${s.as_of} · ${live.days_live} trading sessions`;
+      `${liveLabel()} · Daily mark ${s.as_of} · ${countLabel(live.days_live, 'trading session')}`;
   } else {
     document.getElementById('pill-nav').textContent = 'Awaiting first mark';
     document.getElementById('pill-sub').textContent = `Data as of ${s.as_of}`;
@@ -1680,7 +1691,7 @@ function renderRegimeBanner(snap) {
     ? (r.gross_exposure * 100).toFixed(1) + '% invested' : 'Exposure unavailable';
   $('rb-eq-wt').textContent = Number.isFinite(r.equity_weight) ? share(r.equity_weight) : '—';
   const macroHeld = Number.isFinite(r.macro_etf_weight) && r.macro_etf_weight > 0;
-  $('rb-macro-wt').textContent = macroHeld ? (r.macro_holdings?.includes('LOCKED-MACRO') ? 'Defensive Macro Sleeve · ' : '') + share(r.macro_etf_weight) : '—';
+  $('rb-macro-wt').textContent = macroHeld ? (r.macro_holdings?.includes('LOCKED-MACRO') ? 'Defensive Macro Sleeve · ' : 'Macro ETFs · ') + share(r.macro_etf_weight) : '—';
   show(['rb-macro-sep', 'rb-macro-seg'], macroHeld);
   $('rb-cash').textContent = Number.isFinite(r.cash_weight) ? share(r.cash_weight) : '—';
 
@@ -1938,7 +1949,7 @@ function renderCrash(s) {
 
 function renderSectors(s) {
   const sh = s.sector_history;
-  document.getElementById('sector-sub').textContent = `${rangeOf(sh.months.map(month => ({month})), 'month')}. Sector weights come from a reference configuration through mid-2026 and from the model’s recorded rebalances after that, not the selected book’s historical holdings. Bar height is standalone equity exposure (98.5% in RISK ON; scaled to 49.25% in TREND OFF / NEUTRAL and 25.0% in VOL SPIKE, with the remainder in cash).`;
+  document.getElementById('sector-sub').textContent = `${rangeOf(sh.months.map(month => ({month})), 'month')}. Sector weights come from a reference configuration through mid-2026 and from the model’s recorded rebalances after that, not the selected book’s historical holdings. Bar height reflects standalone equity exposure — near-fully invested in Risk On and stepped down in Trend Off / Neutral and Vol Spike regimes, with the remainder held in cash or defensive reserves.`;
   const C = themeColors();
   const palette = sectorColors();
   const shell = document.getElementById('sector-shell');
@@ -1961,6 +1972,7 @@ function renderSectors(s) {
     type: 'bar',
     data: {labels: sh.months, datasets},
     options: {
+      layout: {padding: {right: 24}},
       responsive: true,
       maintainAspectRatio: false,
       interaction: {mode: 'index', intersect: false},
@@ -1986,9 +1998,7 @@ function renderSectors(s) {
             }
           }
         },
-        // max:100 is a semantic ceiling, not a crop: these are long equity sleeve sector weights and
-        // the measured maximum across all 248 months is 98.5%, the balance being cash. It
-        // is the axis saying "this is the whole book", not a bound clipping real data.
+        // Show each sector's weight as a share of the whole book.
         y: {
           stacked: true,
           max: 100,
@@ -2151,6 +2161,8 @@ function renderHeatmap(s) {
 }
 
 const EMBARGO_NOTE = 'Active positions are embargoed for 30 days to protect live execution.';
+const countLabel = (n, singular, plural = singular + 's') =>
+  n.toLocaleString('en-US') + ' ' + (n === 1 ? singular : plural);
 const positionCount = rows => rows.reduce((n, p) => n + (p.position_count || 1), 0);
 
 function renderVerification(snapshot, prefix) {
@@ -2173,8 +2185,7 @@ function renderVerification(snapshot, prefix) {
 
 function embargoBadge(p) {
   if (!p.position_count) return esc(p.ticker);
-  const macro = p.ticker.endsWith('-MACRO') ? ' · DEFENSIVE MACRO SLEEVE' : '';
-  return '<span class="chip">30D EMBARGO' + macro + '</span>';
+  return '<span class="chip">30D EMBARGO</span>';
 }
 
 function renderHoldings(s) {
@@ -2269,8 +2280,8 @@ function renderHoldings(s) {
       const c = colorFor(p.sector);
       const w = Number(p.weight) || 0;
       const metaParts = [];
-      if (p.position_count) metaParts.push(p.position_count + (p.position_count === 1 ? ' position' : ' positions'));
-      if (p.shares != null) metaParts.push(`${p.shares.toLocaleString('en-US')} shares`);
+      if (p.position_count) metaParts.push(countLabel(p.position_count, 'position'));
+      if (p.shares != null) metaParts.push(countLabel(p.shares, 'share'));
       if (p.price != null) metaParts.push(`${money2(p.price)} price`);
       if (p.value != null) metaParts.push(`${money2(p.value * scale)} value`);
       const metaHtml = metaParts.length > 0
@@ -2292,30 +2303,37 @@ function renderHoldings(s) {
         // therefore full. The percentage beside it is the true portfolio weight; the
         // title says which is which so the two cannot be misread as the same number.
         `<div class="wbar">` +
-          // Floor the fill so a real but tiny weight still reads as a bar (shadow's
-          // smallest is 0.19% of its largest, a sub-pixel sliver), and clamp the top.
+          // Give small weights a visible bar and clamp the largest to the track.
           // w/denom cannot exceed 1 by construction, since denom is max(weights) -- the
           // ceiling is a guard against a future divisor change, not a live overflow.
           `<span class="track" title="Bar is relative to the largest holding (${pct(max, 1)}); the figure is the portfolio weight">` +
             `<span class="fill" style="width:${Math.min(100, Math.max((w / denom) * 100, 1.2))}%;background:${c}"></span>` +
           `</span>` +
-          `<span class="pct">${pct(w, w > 0 && w < 0.01 ? 2 : 1)}</span>` +
+          `<span class="pct">${pct(w, 2)}</span>` +
         `</div>`;
       frag.appendChild(row);
     });
+    const hidden = sorted.slice(limit);
+    if (hidden.length) {
+      const more = document.createElement('button');
+      more.type = 'button';
+      more.className = 'show-all';
+      const weight = hidden.reduce((sum, p) => sum + p.weight, 0);
+      const value = hidden.reduce((sum, p) => sum + p.value, 0);
+      more.textContent = `Show ${countLabel(positionCount(hidden), 'more position')} · ${pct(weight)} · ${money2(value * scale)}`;
+      more.addEventListener('click', () => renderRows(sorted.length), {once: true});
+      frag.appendChild(more);
+    }
+    const cash = document.createElement('div');
+    cash.className = 'reserve-row';
+    const cashWeight = Number.isFinite(h.cash_weight) ? pct(h.cash_weight) : '—';
+    const cashValue = Number.isFinite(live.cash) ? money2(live.cash * scale) : '—';
+    cash.innerHTML = `<span>Cash &amp; T-Bill Reserve</span><span class="num">${cashWeight} · ${cashValue}</span>`;
+    frag.appendChild(cash);
     box.appendChild(frag);
   };
 
   renderRows(COLLAPSED);
-  if (sorted.length > COLLAPSED) {
-    const more = document.createElement('button');
-    more.type = 'button';
-    more.className = 'show-all';
-    more.textContent = `Show all ${sorted.length} holdings`;
-    // renderRows clears the container, which takes the button with it.
-    more.addEventListener('click', () => renderRows(sorted.length), {once: true});
-    box.appendChild(more);
-  }
 
   const disclaimer = document.getElementById('hold-disclaimer');
   disclaimer.textContent = scale === 1
@@ -2326,9 +2344,9 @@ function renderHoldings(s) {
   const embargoed = positionCount(positions.filter(p => p.ticker.startsWith('LOCKED-')));
   const explainer = document.getElementById('hold-embargo-explainer');
   if (embargoed > 0) {
-    disclaimer.textContent += ` ${EMBARGO_NOTE} ${embargoed} of ${positionCount(positions)} positions are shown by sector, weight and value only.`;
+    disclaimer.textContent += ` ${EMBARGO_NOTE} Showing sector, weight and value only for ${embargoed} of ${countLabel(positionCount(positions), 'position')}.`;
     explainer.hidden = false;
-    explainer.textContent = `30-Day Execution Embargo (${embargoed} of ${positionCount(positions)} active positions masked): Portfolio NAV, daily returns, drawdowns, and sector exposures update live at market close (T+0) via automated Git commits. Positions entered within the last 30 calendar days are grouped into equity and macro buckets showing position count, weight, and value. Positions unmask automatically once held for 30 days or immediately upon exit in the Trade Journal.`;
+    explainer.textContent = `30-Day Execution Embargo (${embargoed} of ${countLabel(positionCount(positions), 'active position')} masked): Portfolio NAV, daily returns, drawdowns, and sector exposures update live at market close (T+0) via automated Git commits. Positions entered within the last 30 calendar days are grouped into equity and macro buckets showing position count, weight, and value. Adding to an open position restarts the 30-day window. Positions unmask when the window expires or immediately upon exit in the Trade Journal.`;
   } else {
     explainer.hidden = true;
     explainer.textContent = '';
@@ -2529,26 +2547,26 @@ function renderHedged(s) {
   document.getElementById('h-iwm-foot').textContent = `${windowLabel} · Excess ${bps(live.excess_return_iwm)}`;
   document.getElementById('h-alpha-foot').textContent = `Cumulative return difference · ${windowLabel}`;
   document.getElementById('hedged-regime').textContent = `${s.regime.state.replaceAll('_', ' ').toUpperCase()} · ${s.regime.sleeve === 'DEFENSIVE_MACRO' ? 'Defensive Macro Sleeve' : s.regime.sleeve + ' sleeve'} · Signal ${s.regime.signal_as_of}`;
-  document.getElementById('hedged-chart-sub').textContent = `Daily marks from ${windowLabel} · SPY rebased to ${money2(live.inception_nav)} · ${live.days_live} sessions`;
+  document.getElementById('hedged-chart-sub').textContent = `Daily marks from ${windowLabel} · SPY rebased to ${money2(live.inception_nav)} · ${countLabel(live.days_live, 'session')}`;
   const dailyWindow = s.equity_curve.live.length > 1 ? `${s.equity_curve.live.at(-2).d} to ${live.last_updated}` : `Inception ${live.inception_date}`;
   document.getElementById('h-daily').textContent = `Daily PnL ${signedMoney(live.daily_pnl)} (${signedPct(live.daily_return)}) · ${dailyWindow}`;
   document.getElementById('h-daily-spy').textContent = `SPY ${signedPct(live.benchmark_daily_return)} · Excess ${bps(live.daily_return - live.benchmark_daily_return)}`;
   document.getElementById('h-daily-iwm').textContent = `IWM ${signedPct(live.benchmark_daily_return_iwm)} · Excess ${bps(live.daily_return - live.benchmark_daily_return_iwm)}`;
   renderHedgedChart(s);
   const positions = s.holdings.positions;
-  const macro = new Set(['LOCKED-MACRO', 'TLT', 'IEF', 'TIP', 'HYG', 'GLD', 'UUP', 'USO', 'DBA', 'SH']);
+  const isMacro = p => p.ticker === 'LOCKED-MACRO' || /^Macro ETFs?$/.test(p.sector);
   const shorts = positions.filter(p => p.side === 'SHORT');
-  const longs = positions.filter(p => p.side === 'LONG' && !macro.has(p.ticker));
-  const etfs = positions.filter(p => p.side === 'LONG' && macro.has(p.ticker));
+  const longs = positions.filter(p => p.side === 'LONG' && !isMacro(p));
+  const etfs = positions.filter(p => p.side === 'LONG' && isMacro(p));
   document.getElementById('model-description').textContent = CFG.description;
   document.querySelectorAll('#account-tabs .tab').forEach(tab => {
-    tab.querySelector('.count').textContent = tab.dataset.account === 'hedged' ? `${positionCount(positions)} names` : '';
+    tab.querySelector('.count').textContent = tab.dataset.account === 'hedged' ? `${countLabel(positionCount(positions), 'name')}` : '';
   });
   document.getElementById('pill-nav').textContent = money2(s.nav);
   document.getElementById('pill-sub').textContent = `Live (simulated) · as of ${s.as_of}`;
   document.getElementById('dot').title = `Published mark ${s.as_of}`;
   document.getElementById('regime-banner').hidden = true;
-  document.getElementById('hedged-asof').textContent = `Marked as of ${s.as_of} · ${positionCount(longs)} long equities · ${positionCount(etfs)} macro ETFs · ${positionCount(shorts)} shorts`;
+  document.getElementById('hedged-asof').textContent = `Marked as of ${s.as_of} · ${countLabel(positionCount(longs), 'long equity', 'long equities')} · ${countLabel(positionCount(etfs), 'macro ETF')} · ${countLabel(positionCount(shorts), 'short')}`;
   document.getElementById('hedged-summary').innerHTML = [
     ['Simulated NAV', money2(s.nav)], ['Gross Exposure', pct(s.gross_exposure)],
     ['Net Exposure', pct(s.net_exposure)], ['Cash Collateral', pct(s.cash_weight)]
@@ -2558,14 +2576,15 @@ function renderHedged(s) {
       const short = p.side === 'SHORT';
       const locked = /^LOCKED-(?:SHORT-)?#\d+$/.test(p.ticker); // Historical individual locks show targets.
       const weight = short && locked ? p.target_weight : p.weight;
-      return `<tr><td>${embargoBadge(p)}${p.position_count ? " · " + p.position_count + " positions" : ""}${short ? ' <span class="short-badge">SHORT</span>' : ''}</td><td>${esc(p.sector)}</td>`
+      return `<tr><td>${embargoBadge(p)}${p.ticker === 'LOCKED-MACRO' ? ' · Defensive Macro Sleeve' : ''}${p.position_count ? " · " + countLabel(p.position_count, "position") : ""}${short ? ' <span class="short-badge">SHORT</span>' : ''}</td><td>${esc(p.sector)}</td>`
         + `<td class="num${short ? ' hedged-short' : ''}">${pct(weight, 2)}${short && locked ? ' target' : ''}</td>`
         + `<td class="num${short ? ' hedged-short' : ''}">${p.value < 0 ? '-' + money2(-p.value) : money2(p.value)}</td></tr>`;
     }).join('') + '</tbody></table></div>';
   document.getElementById('hedged-holdings').innerHTML =
-    `<details><summary>Long Equity Book · ${positionCount(longs)} positions <span class="caret">▼</span></summary>${table(longs)}</details>`
-    + `<h3>Macro ETF Sleeve · ${positionCount(etfs)} positions</h3>${table(etfs)}`
-    + `<h3>Short Overlay · ${positionCount(shorts)} positions</h3>${table(shorts)}`;
+    `<details><summary>Long Equity Book · ${countLabel(positionCount(longs), 'position')} <span class="caret">▼</span></summary>${table(longs)}</details>`
+    + `<h3>Macro ETF Sleeve · ${countLabel(positionCount(etfs), 'position')}</h3>${table(etfs)}`
+    + `<h3>Short Overlay · ${countLabel(positionCount(shorts), 'position')}</h3>${shorts.length ? table(shorts) : '<p class="caption">No active short positions</p>'}`
+    + `<div class="reserve-row"><span>Cash Collateral</span><span class="num">${pct(s.cash_weight)} · ${money2(s.cash)}</span></div>`;
   document.getElementById('hedged-sectors').innerHTML = '<table><thead><tr><th>Sector</th><th>Net Weight</th></tr></thead><tbody>'
     + Object.entries(s.sector_weights).map(([sector, weight]) => `<tr><td>${esc(sector)}</td><td class="num">${pct(weight)}</td></tr>`).join('')
     + '</tbody></table>';
@@ -2748,7 +2767,7 @@ const EMPTY_FILTER =
 const EMPTY_ERROR =
   '<strong>History unavailable.</strong>'
   + ' The holdings history file could not be loaded. Please check back shortly.';
-const HISTORY_EMBARGO_NOTE = 'Completed exits and holdings past the 30-day embargo window are fully unmasked; active entries still within their 30-day embargo window appear as LOCKED-#n or LOCKED-SHORT-#n until 30 days from entry or upon exit. The window also applies to macro ETFs.';
+const HISTORY_EMBARGO_NOTE = 'Completed exits and holdings past the 30-day embargo window are fully unmasked; active entries are masked for 30 calendar days. Adding to an open position restarts the window, including for macro ETFs.';
 
 /* daily_return_pct arrives already in percent, unlike the fraction-valued series the
    rest of this page carries -- so these do not go through pct()/signedPct(). */
@@ -2867,17 +2886,19 @@ function renderHistory() {
     if (r.snapshot) tr.className = 'snapshot-row';
     const retClass = histTone(r.ret);
     const cumClass = histTone(r.cumPnl);
+    const action = historyAction(r.status, isWeight, r.side);
+    const statusLabel = r.side === 'SHORT' && action === 'HOLD' ? 'HOLD (SHORT)' : action;
     tr.innerHTML =
       `<td>${esc(r.date)}</td>`
-      + `<td class="ticker-cell">${esc(r.ticker)}${r.side === 'SHORT' ? ' <span class="short-badge">SHORT</span>' : ''}</td>`
+      + `<td class="ticker-cell">${esc(r.side === 'SHORT' ? r.ticker.replace(/ SHORT$/i, '') : r.ticker)}</td>`
       + `<td><span class="status-badge status-${esc(r.status.toLowerCase())}">`
-      + `${esc(historyAction(r.status, isWeight, r.side))}</span></td>`
+      + `${esc(statusLabel)}</span></td>`
       + `<td class="num">${esc(histSize(r.size, isWeight))}</td>`
       + `<td class="num">${r.price == null ? '—' : esc(money2(r.price))}</td>`
       + `<td class="num">${esc(histMoney(r.value))}</td>`
       + `<td class="num ${retClass}">${esc(histPct(r.ret))}</td>`
       + `<td class="num ${histTone(r.pnl)}">${esc(isWeight ? histPct(r.pnl).replace('%', ' pp') : histSigned(r.pnl, money2))}</td>`
-      + `<td class="num">${r.holdDays == null ? '—' : r.holdDays + ' days'}</td>`
+      + `<td class="num">${r.holdDays == null ? '—' : countLabel(r.holdDays, 'day')}</td>`
       + `<td class="num ${cumClass}">${r.cumPnl == null ? '—'
           : isWeight ? histPct(r.cumPnl).replace('%', ' pp') : histSigned(r.cumPnl, money2)}</td>`;
     fragment.appendChild(tr);
@@ -2888,13 +2909,13 @@ function renderHistory() {
   body.appendChild(fragment);
 
   count.textContent = `${shown.length.toLocaleString('en-US')} of `
-    + `${rows.length.toLocaleString('en-US')} rows`;
+    + `${countLabel(rows.length, 'row')}`;
 
   const more = document.getElementById('history-more');
   more.hidden = rows.length <= HISTORY_PAGE;
   more.textContent = historyShowAll
     ? 'Show fewer'
-    : `Show all ${rows.length.toLocaleString('en-US')} rows`;
+    : `Show all ${countLabel(rows.length, 'row')}`;
 }
 
 function populateHistoryMonths() {
@@ -2905,8 +2926,7 @@ function populateHistoryMonths() {
     + months.map(m => `<option value="${esc(m)}">${esc(m)}</option>`).join('');
 }
 
-/* Exports raw values rather than the formatted cells: a spreadsheet wants -2.02, not
-   "−2.02%". Only the rows currently passing the filters are written. */
+/* Keep numeric CSV fields suitable for spreadsheet calculations and respect active filters. */
 function exportHistoryCsv() {
   const rows = historyFiltered();
   if (!rows.length) return;
@@ -3002,7 +3022,7 @@ async function loadHistory(account) {
   document.getElementById('history-size-head').textContent =
     decoded.isWeight ? 'Target Weight' : 'Shares';
   document.getElementById('history-pnl-head').textContent =
-    decoded.isWeight ? 'Cumulative Contribution (pp)' : 'Cumulative P&L';
+    decoded.isWeight ? 'Cumulative Contrib. (pp)' : 'Cumulative P&L';
   document.getElementById('history-daily-pnl-head').textContent =
     decoded.isWeight ? 'Daily Contribution (pp)' : 'Daily P&L';
   book.hidden = false;
@@ -3122,7 +3142,7 @@ async function loadModelData(account, {initial = false} = {}) {
       renderHedged(snap);
       document.getElementById('history-title').textContent = 'Hedged Trade Journal';
       document.getElementById('history-sub').textContent = '$10,000 paper simulation: fractional long entries and exits (BUY/SELL), short entries and exits (SHORT/COVER), and daily position marks.';
-      document.getElementById('history-execution-note').textContent = 'All activity is simulated. Active single-name positions are masked for 30 calendar days; completed exits and Macro ETFs are disclosed.';
+      document.getElementById('history-execution-note').textContent = 'All activity is simulated. Open equity and macro positions are masked for 30 calendar days after entry or an addition. Completed exits are disclosed.';
       document.getElementById('history-note').textContent = '$10,000 paper simulation. ' + HISTORY_EMBARGO_NOTE;
       document.querySelector('[data-view="journal"]').textContent = 'Trade Journal';
     } else {

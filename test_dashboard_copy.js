@@ -260,7 +260,7 @@ async function verify(h,account,s) {
     assert.equal(h.text('rb-eq-wt'),Math.round(r.equity_weight*100)+'%');
     assert.equal(h.text('rb-cash'),Math.round(r.cash_weight*100)+'%');
     assert.equal(shown('rb-macro-seg'),r.macro_etf_weight>0);
-    if(r.macro_etf_weight>0) assert.equal(h.text('rb-macro-wt'),(r.macro_holdings.includes('LOCKED-MACRO')?'Defensive Macro Sleeve · ':'')+Math.round(r.macro_etf_weight*100)+'%');
+    if(r.macro_etf_weight>0) assert.equal(h.text('rb-macro-wt'),(r.macro_holdings.includes('LOCKED-MACRO')?'Defensive Macro Sleeve · ':'Macro ETFs · ')+Math.round(r.macro_etf_weight*100)+'%');
     if(r.macro_signal_longs.every(t=>!r.macro_holdings.includes(t))) {
       assert.equal(h.text('rb-signal-label'),'Macro signal (unheld):');
       assert.equal(h.text('rb-longs'),r.macro_signal_longs.join(', '));
@@ -323,6 +323,26 @@ async function verify(h,account,s) {
 }
 
 (async()=>{
+  for (const file of ['README.md', 'index.html']) {
+    const text = fs.readFileSync(path.join(__dirname, file), 'utf8');
+    // Performance tables report measured results. Disclosure prose, including source
+    // comments, must not repeat fractional allocation constants or reserve sizing.
+    const disclosure = text.replace(/^\| (?:CAGR|Max Drawdown \([^)]+\)) \|.*$/gm, '')
+      .replace(/<style>[\s\S]*?<\/style>/g, '');
+    assert.doesNotMatch(disclosure, /\b\d+\.\d+%|half of (its |the )?cash (floor|reserve)|\b7[- ]days?\b/i, file);
+    for (const concept of ['gold', 'Treasuries', 'USD', 'defensive equity hedges', 'SHA-256']) {
+      assert.ok(text.includes(concept), file + ' missing ' + concept);
+    }
+    if (file === 'index.html') {
+      // An ETF universe in the public test would disclose the same information.
+      const js = [...text.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m => m[1]).join('\n');
+      const displayTokens = new Set(['B', 'M', 'COVID', 'LONG', 'SHORT', 'HOLD', 'IN', 'OUT',
+        'ADDED', 'BUY', 'COVER', 'SELL']);
+      for (const [, literal] of js.matchAll(/['"`]([A-Z]{1,5})['"`]/g)) {
+        assert.ok(displayTokens.has(literal), 'Unexpected hardcoded symbol in public JavaScript');
+      }
+    }
+  }
   const before=Object.fromEntries(Object.values(files).map(f=>[f,fs.readFileSync(path.join(__dirname,f),'utf8')]));
   for(const account of Object.keys(files)) {
     const h=await harness(account?'?account='+account:'');

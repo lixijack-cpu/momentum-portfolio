@@ -9,6 +9,7 @@ const source = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
 const script = [...source.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m => m[1]).join('\n');
 const files = {'': 'portfolio_snapshot.json', institutional: 'institutional_snapshot.json', shadow: 'shadow_snapshot.json'};
 
+const money = value => value.toLocaleString('en-US', {style: 'currency', currency: 'USD'});
 async function verify(account, missingDates) {
   const dom = new JSDOM(source.replace(/<script\b[^>]*>[\s\S]*?<\/script>/g, ''), {
     url: 'https://dashboard.invalid/' + (account ? '?account=' + account : ''), runScripts: 'outside-only'
@@ -42,6 +43,24 @@ async function verify(account, missingDates) {
   }
   await w.dashboardTest.history(account);
   const s = JSON.parse(fs.readFileSync(path.join(__dirname, files[account]), 'utf8'));
+  const holdings = w.document.getElementById('holdings');
+  const reserve = holdings.lastElementChild;
+  const scale = account ? 500 : 1;
+  assert.equal(reserve.querySelector('.num').textContent,
+    (s.holdings.cash_weight * 100).toFixed(2) + '% · ' + money(s.live.cash * scale));
+  holdings.querySelector('.show-all')?.click();
+  const weight = [...holdings.querySelectorAll('.holding .pct')]
+    .reduce((sum, el) => sum + parseFloat(el.textContent), parseFloat(reserve.querySelector('.num').textContent));
+  assert.ok(Math.abs(weight - 100) < .1, 'displayed weights, including cash, reconcile');
+  const values = [...holdings.querySelectorAll('.holding .position-meta')].map(el =>
+    Number(el.textContent.match(/\$([\d,.]+) value/)[1].replaceAll(',', '')));
+  assert.equal(values.length, s.holdings.positions.length);
+  const total = values.reduce((sum, value) => sum + value, s.live.cash * scale);
+  assert.ok(Math.abs(total - s.live.nav * scale) <= (values.length + 2) * .005 * scale,
+    'each position and cash are rounded to source cents before scaling');
+  for (const id of ['holdings', 'hold-disclaimer', 'history-body']) {
+    assert.doesNotMatch(w.document.getElementById(id).textContent, /\b1 (?:names|positions|days)\b/);
+  }
   for (const id of ['live-quarterly-strip', 'quarterly-body']) {
     assert.ok(w.document.getElementById(id).textContent.trim().length > 0);
     assert.doesNotMatch(w.document.getElementById(id).textContent, /NaN|null|undefined|Annualised|realised/i);
@@ -83,6 +102,11 @@ async function verifyHedged(syntheticEmbargo = false) {
   w.fetch = async url => {
     const name = path.basename(url.split('?')[0]);
     const payload = JSON.parse(fs.readFileSync(path.join(__dirname, name), 'utf8'));
+    if (syntheticEmbargo && name === 'institutional_hedged_snapshot.json') {
+      Object.assign(payload.holdings, {positions: [
+        {ticker: 'SYNTH', sector: 'Macro ETF', side: 'LONG', value: 500, weight: .05},
+      ]});
+    }
     if (syntheticEmbargo && name === 'hedged_holdings_history.json') {
       // Keep masking covered even when every live position has cleared its embargo.
       const columns = ['dates', 'tickers', 'sides', 'shares', 'prices', 'values', 'daily_return_pct', 'daily_pnl', 'status'];
@@ -100,6 +124,20 @@ async function verifyHedged(syntheticEmbargo = false) {
   assert.equal(w.document.getElementById('view-hedged').hidden, false);
   assert.equal(w.document.getElementById('view-overview').hidden, true);
   const snapshot = JSON.parse(fs.readFileSync(path.join(__dirname, 'institutional_hedged_snapshot.json')));
+  const book = w.document.getElementById('hedged-holdings');
+  if (syntheticEmbargo) {
+    assert.match(w.document.querySelector('[data-account="hedged"] .count').textContent, /^1 name$/);
+    assert.match(book.textContent, /Macro ETF Sleeve · 1 position/);
+    assert.doesNotMatch(book.textContent, /1 (?:positions|names)\b/);
+  }
+  const collateral = book.querySelector('.reserve-row');
+  assert.match(collateral.textContent, /Cash Collateral/);
+  assert.ok(collateral.textContent.includes((snapshot.cash_weight * 100).toFixed(2) + '%'));
+  assert.ok(collateral.textContent.includes(money(snapshot.cash)));
+  if (!snapshot.holdings.positions.some(p => p.side === 'SHORT')) {
+    const overlay = [...book.querySelectorAll('h3')].find(el => el.textContent.includes('Short Overlay'));
+    assert.equal(overlay.nextElementSibling.textContent, 'No active short positions');
+  }
   const risk = w.document.getElementById('hedged-quarterly');
   assert.ok(risk.textContent.trim().length > 0);
   const actualRisk = w.dashboardTest.metrics.getPerformanceMetrics(snapshot);
@@ -113,12 +151,13 @@ async function verifyHedged(syntheticEmbargo = false) {
   short.monthly_returns = [];
   short.equity_curve.live = [{d:'2026-11-10',v:10000},{d:'2026-11-11',v:10057.9},
     {d:'2026-11-12',v:10038.21},{d:'2026-11-13',v:10053.1}];
+  short.live.days_live = 4;
   short.as_of = short.live.last_updated = '2026-11-13';
   short.live.inception_date = '2026-11-10';short.live.inception_nav = 10000;short.live.rebase_factor = 1;
   short.equity_curve.spy = [{d:'2026-11-10',v:10000},{d:'2026-11-13',v:10059.34}];
   w.dashboardTest.renderRisk(short);
   assert.match(risk.textContent, /Needs ≥15 sessions/);
-  assert.match(risk.textContent, /4 sessions · 3 daily returns/);
+  assert.match(risk.textContent, /4 trading sessions · 3 daily return intervals/);
   assert.deepEqual(values(), ['+0.53%', '—', '-0.20%', '+0.53%', '—', '-0.20%']);
   assert.match(risk.textContent, /Sortino — · Realized Vol —/);
   // A new weekday mark automatically enables all annualized metrics at n=15.
@@ -158,7 +197,7 @@ async function verifyHedged(syntheticEmbargo = false) {
   w.document.getElementById('theme-toggle').click();
   assert.deepEqual(errors, []);
   const shorts = w.document.querySelectorAll('#hedged-holdings .short-badge');
-  assert.equal(shorts.length, snapshot.holdings.positions.filter(p => p.side === 'SHORT').length);
+  assert.equal(shorts.length, syntheticEmbargo ? 0 : snapshot.holdings.positions.filter(p => p.side === 'SHORT').length);
   for (const badge of shorts) {
     const row = badge.closest('tr');
     assert.match(row.textContent, /SHORT/);
@@ -177,11 +216,13 @@ async function verifyHedged(syntheticEmbargo = false) {
   assert.ok(journal.children.length > 0);
   assert.doesNotMatch(journal.textContent, /NaN|undefined|null/);
   for (const row of journal.children) {
+    assert.equal(row.children[1].childElementCount, 0, 'Side belongs in the action column');
+    assert.doesNotMatch(row.children[1].textContent, / SHORT$/);
     assert.doesNotMatch(row.textContent, /NaN|undefined|null/);
     const ticker = row.querySelector('.ticker-cell').firstChild.textContent.trim();
     if (ticker.startsWith('LOCKED-')) {
       for (const index of [3, 4, 5, 6, 7, 9]) assert.equal(row.children[index].textContent, '—', `${ticker} column ${index}`);
-      assert.equal(row.querySelector('.short-badge')?.textContent, ticker.startsWith('LOCKED-SHORT-') ? 'SHORT' : undefined);
+      assert.equal(row.children[1].textContent, ticker);
     }
   }
   if (syntheticEmbargo) {
