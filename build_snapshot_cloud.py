@@ -1010,7 +1010,7 @@ def _validate_hedged_performance(snapshot: dict) -> None:
     checks = [(live['since_inception_return'], snapshot['nav'] / live['inception_nav'] - 1, 5.01e-7)]
     previous = curves['live'][-2]['v'] if len(dates) > 1 else live['nav']
     checks += [(live['daily_pnl'], live['nav'] - previous, .011),
-               (live['daily_return'], live['nav'] / previous - 1, 1.01e-6),
+               (live['daily_return'], live['nav'] / previous - 1, 1.51e-6),
                (live['benchmark_return'], curves['spy'][-1]['v'] / live['inception_nav'] - 1, 1.01e-6)]
     spy_previous = curves['spy'][-2]['v'] if len(dates) > 1 else curves['spy'][-1]['v']
     checks.append((live['benchmark_daily_return'], curves['spy'][-1]['v'] / spy_previous - 1, 1.51e-6))

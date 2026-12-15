@@ -736,6 +736,28 @@ def test_hedged_live_metrics_and_forward_curves_reconcile():
     assert len(json.dumps(base, separators=(',', ':')).encode()) + 1 < 15000
 
 
+def test_hedged_daily_return_cent_rounding_boundary():
+    snapshot = hedged_fixture()
+    live = snapshot['live']
+    snapshot['nav'] = 9824.28
+    points = snapshot['equity_curve']['live']
+    points[-2]['v'], points[-1]['v'] = 9864.45, 9824.28
+    since = round(snapshot['nav'] / live['inception_nav'] - 1, 6)
+    live.update(nav=snapshot['nav'], since_inception_return=since,
+                daily_pnl=-40.16, daily_return=-0.004071)
+    for suffix in ('', '_iwm'):
+        live['excess_return' + suffix] = round(since - live['benchmark_return' + suffix], 6)
+    b._validate_hedged_performance(snapshot)
+
+    live['daily_return'] = -0.004070
+    try:
+        b._validate_hedged_performance(snapshot)
+    except b.SnapshotUpdateError as exc:
+        assert 'does not reconcile' in str(exc)
+    else:
+        raise AssertionError('accepted daily return outside the rounding tolerance')
+
+
 def test_hedged_performance_tampering_is_rejected():
     mutations = [
         lambda s: s['live'].update(nav=s['live']['nav'] + 1),
