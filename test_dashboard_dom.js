@@ -144,6 +144,8 @@ if (require.main === module) {
     const hash = '1234567890abcdef'.repeat(4);
     s.verification = {holdings_sha256: hash};
     const h = await harness('', {'portfolio_snapshot.json': s});
+    assert.equal(h.document.getElementById('market-brief').hidden, false);
+    assert.doesNotMatch(h.text('market-brief'), /LOCKED|98\.5%|49\.25%|25\.0%|half of its cash floor|\b(?:salt|canonical_json|SUE|WRDS|Compustat)\b/i);
     assert.equal(h.text('hold-digest'), 'SHA-256 Commitment: 1234567890ab…abcdef');
     let copied;
     h.context.navigator = {clipboard: {writeText: async text => { copied = text; }}};
