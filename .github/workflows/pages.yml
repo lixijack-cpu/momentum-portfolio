@@ -49,6 +49,7 @@ jobs:
           cp index.html favicon.svg og-preview.jpg preview.png \
              portfolio_snapshot.json institutional_snapshot.json shadow_snapshot.json institutional_hedged_snapshot.json \
              retail_holdings_history.json institutional_holdings_history.json hedged_holdings_history.json _site/
+          [ -f market_commentary.json ] && cp market_commentary.json _site/ || true
       - name: Setup Pages
         uses: actions/configure-pages@v5
       - name: Upload artifact

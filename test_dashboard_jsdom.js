@@ -9,6 +9,14 @@ const source = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
 const script = [...source.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m => m[1]).join('\n');
 const files = {'': 'portfolio_snapshot.json', institutional: 'institutional_snapshot.json', shadow: 'shadow_snapshot.json'};
 
+const briefFile = path.join(__dirname, 'market_commentary.json');
+const sampleBrief = fs.existsSync(briefFile) ? JSON.parse(fs.readFileSync(briefFile)) : {
+  schema_version: 'commentary-v1', as_of: '2026-12-14', period_label: 'December 2026',
+  headline: 'Monthly review', macro_tape: 'Credit spreads widened.', risk_posture: 'Selective.',
+  themes: ['Rates', 'Equities', 'Global'].map(area => ({region_or_area: area, stance: 'Watching', note: 'Mixed conditions.'})),
+  disclaimer: 'Personal macro research notes. Not investment advice.'
+};
+
 const money = value => value.toLocaleString('en-US', {style: 'currency', currency: 'USD'});
 async function verify(account, missingDates) {
   const dom = new JSDOM(source.replace(/<script\b[^>]*>[\s\S]*?<\/script>/g, ''), {
@@ -26,7 +34,7 @@ async function verify(account, missingDates) {
   w.fetch = async url => {
     const name = path.basename(url.split('?')[0]);
     assert.match(name, /^[\w-]+\.json$/);
-    if (missingDates && name === 'market_commentary.json') return {ok: false, status: 404};
+    if (name === 'market_commentary.json') return missingDates ? {ok: false, status: 404} : {ok: true, json: async () => sampleBrief};
     const payload = JSON.parse(fs.readFileSync(path.join(__dirname, name), 'utf8'));
     if (missingDates && payload.holdings) {
       payload.verification = {holdings_sha256: 'b'.repeat(64)};
@@ -43,7 +51,7 @@ async function verify(account, missingDates) {
   assert.equal(brief.hidden, Boolean(missingDates));
   assert.equal(w.document.getElementById('main').hidden, false);
   if (!missingDates) {
-    const note = JSON.parse(fs.readFileSync(path.join(__dirname, 'market_commentary.json')));
+    const note = sampleBrief;
     for (const field of ['period_label', 'as_of', 'headline', 'macro_tape', 'risk_posture', 'disclaimer'])
       assert.ok(brief.textContent.includes(note[field]));
     assert.equal(brief.querySelectorAll('.brief-theme').length, 3);
