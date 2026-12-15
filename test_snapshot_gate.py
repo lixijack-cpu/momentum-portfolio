@@ -1098,6 +1098,22 @@ def test_verification_and_aggregate_locks():
         raise AssertionError(f"Accepted verification defect {list(defect)}")
 
 
+def test_standalone_market_commentary_disclosure():
+    path = SNAPSHOT.with_name("market_commentary.json")
+    # An optional brief may be withdrawn independently of the frozen snapshot.
+    if path.exists():
+        data = json.loads(path.read_text())
+        assert set(data) == {"schema_version", "as_of", "period_label", "headline", "macro_tape",
+                             "risk_posture", "themes", "disclaimer"}
+        assert data["schema_version"] == "commentary-v1"
+        assert data["period_label"] == date.fromisoformat(data["as_of"]).strftime("%B %Y")
+        assert len(data["themes"]) == 3
+        assert all(set(t) == {"region_or_area", "stance", "note"} for t in data["themes"])
+        assert not re.search(r"(?<![\d.])(?:98\.50*|49\.250*|25(?:\.0+)?)\s*%|half\s+of\s+its\s+cash\s+floor|"
+                             r"\b(?:salt|canonical_json|SUE|WRDS|Compustat|LOCKED)\b", json.dumps(data), re.I)
+    assert "market_commentary" not in json.loads(SNAPSHOT.read_text())
+
+
 def main() -> int:
     for name, fn in sorted(globals().items()):
         if name.startswith("test_") and callable(fn):

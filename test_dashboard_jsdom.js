@@ -26,6 +26,7 @@ async function verify(account, missingDates) {
   w.fetch = async url => {
     const name = path.basename(url.split('?')[0]);
     assert.match(name, /^[\w-]+\.json$/);
+    if (missingDates && name === 'market_commentary.json') return {ok: false, status: 404};
     const payload = JSON.parse(fs.readFileSync(path.join(__dirname, name), 'utf8'));
     if (missingDates && payload.holdings) {
       payload.verification = {holdings_sha256: 'b'.repeat(64)};
@@ -37,6 +38,18 @@ async function verify(account, missingDates) {
   };
   w.eval(script.replace('\nboot();', '\nwindow.dashboardTest = {ready: boot(), cards: swapHeroCards, history: loadHistory, metrics: RiskMetrics, renderRisk: renderRiskMetrics};'));
   await w.dashboardTest.ready;
+  const brief = w.document.getElementById('market-brief');
+  assert.equal(brief.nextElementSibling.id, 'sector-conviction-section');
+  assert.equal(brief.hidden, Boolean(missingDates));
+  assert.equal(w.document.getElementById('main').hidden, false);
+  if (!missingDates) {
+    const note = JSON.parse(fs.readFileSync(path.join(__dirname, 'market_commentary.json')));
+    for (const field of ['period_label', 'as_of', 'headline', 'macro_tape', 'risk_posture', 'disclaimer'])
+      assert.ok(brief.textContent.includes(note[field]));
+    assert.equal(brief.querySelectorAll('.brief-theme').length, 3);
+    assert.deepEqual([...brief.querySelectorAll('.brief-theme .brief-pill')].map(el => el.textContent),
+      note.themes.map(t => t.stance));
+  }
   if (missingDates) {
     assert.equal(w.document.getElementById('hold-verification').hidden, false);
     assert.match(w.document.getElementById('hold-digest').textContent, /bbbbbbbbbbbb…bbbbbb/);

@@ -566,6 +566,23 @@ select.field{cursor:pointer;padding-right:10px}
 @media(max-width:600px){.risk-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.risk-grid .livestat{padding:12px}.risk-grid .v{font-size:1.1rem}}
 .disclaimer{color:var(--muted);font-size:.74rem;margin-top:16px;line-height:1.6}
 
+.brief-header{display:flex;align-items:center;flex-wrap:wrap;gap:10px;color:var(--ink)}
+.brief-header h2{margin-right:auto}
+.brief-header time{font-size:.76rem;color:var(--muted)}
+.brief-pill{display:inline-block;border:1px solid var(--border);border-radius:999px;padding:3px 10px;
+  background:var(--hover-wash);font-size:.74rem;color:var(--ink-2)}
+#brief-headline{margin:18px 0 14px;font-size:clamp(1.1rem,2vw,1.5rem);color:var(--ink)}
+.brief-narrative,.brief-themes{display:grid;gap:16px;grid-template-columns:repeat(2,minmax(0,1fr))}
+.brief-narrative h4,.brief-theme h4{font-size:.86rem;color:var(--ink)}
+.brief-narrative p,.brief-theme p{font-size:.86rem;line-height:1.6;color:var(--ink-2);margin-top:6px}
+.brief-themes{grid-template-columns:repeat(3,minmax(0,1fr));margin-top:18px}
+.brief-theme{padding:14px;border:1px solid var(--border);border-radius:10px;background:var(--hover-wash)}
+.brief-theme .brief-pill{margin-top:6px}
+@media(max-width:720px){
+  .brief-narrative,.brief-themes{grid-template-columns:1fr}
+  .brief-header h2{width:100%}
+}
+
 /* ---------- sector conviction ---------- */
 .sector-conviction-grid{
   display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px;
@@ -912,6 +929,20 @@ footer p{color:var(--muted);font-size:.74rem;max-width:72ch;line-height:1.65}
     <p class="caption" id="hold-embargo-explainer" hidden></p>
     <div id="holdings"></div>
     <p class="disclaimer" id="hold-disclaimer"></p>
+  </section>
+
+  <section class="card" id="market-brief" aria-labelledby="brief-title" hidden>
+    <div class="brief-header">
+      <h2 id="brief-title">Market &amp; Macro Brief</h2>
+      <span class="brief-pill" id="brief-period"></span><time id="brief-date"></time>
+    </div>
+    <h3 id="brief-headline"></h3>
+    <div class="brief-narrative">
+      <div><h4>Macro Tape</h4><p id="brief-tape"></p></div>
+      <div><h4>Risk Posture</h4><p id="brief-posture"></p></div>
+    </div>
+    <div class="brief-themes" id="brief-themes"></div>
+    <p class="disclaimer" id="brief-disclaimer"></p>
   </section>
 
   <section class="card" id="sector-conviction-section" hidden>
@@ -3183,6 +3214,45 @@ function initAccountTabs() {
   });
 }
 
+async function loadMarketBrief() {
+  const section = document.getElementById('market-brief');
+  try {
+    const response = await fetch(resolveAssetUrl('market_commentary.json'), {cache: 'no-store'});
+    if (!response.ok) return;
+    const brief = await response.json();
+    const hasText = value => typeof value === 'string' && value.trim().length > 0;
+    if (brief?.schema_version !== 'commentary-v1' ||
+        !['as_of', 'period_label', 'headline', 'macro_tape', 'risk_posture', 'disclaimer'].every(k => hasText(brief[k])) ||
+        !Array.isArray(brief.themes) || brief.themes.length !== 3 ||
+        !brief.themes.every(t => t && ['region_or_area', 'stance', 'note'].every(k => hasText(t[k])))) return;
+    document.getElementById('brief-period').textContent = brief.period_label;
+    const date = document.getElementById('brief-date');
+    date.dateTime = brief.as_of;
+    date.textContent = 'Updated ' + brief.as_of;
+    document.getElementById('brief-headline').textContent = brief.headline;
+    document.getElementById('brief-tape').textContent = brief.macro_tape;
+    document.getElementById('brief-posture').textContent = brief.risk_posture;
+    document.getElementById('brief-disclaimer').textContent = brief.disclaimer;
+    const cards = brief.themes.map(theme => {
+      const card = document.createElement('div');
+      card.className = 'brief-theme';
+      const area = document.createElement('h4');
+      area.textContent = theme.region_or_area;
+      const stance = document.createElement('span');
+      stance.className = 'brief-pill';
+      stance.textContent = theme.stance;
+      const note = document.createElement('p');
+      note.textContent = theme.note;
+      card.append(area, stance, note);
+      return card;
+    });
+    document.getElementById('brief-themes').replaceChildren(...cards);
+    section.hidden = false;
+  } catch {
+    section.hidden = true;
+  }
+}
+
 async function boot() {
   // Before the fetch, so both controls work even on the failure screen.
   initTheme();
@@ -3193,6 +3263,7 @@ async function boot() {
   captureNoteDefaults();
   applyDefaults();
 
+  void loadMarketBrief();
   if (!await loadModelData(resolveAccount(), {initial: true})) return;
 
   document.getElementById('state').hidden = true;

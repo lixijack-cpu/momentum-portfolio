@@ -1,0 +1,26 @@
+{
+  "schema_version": "commentary-v1",
+  "as_of": "2026-12-14",
+  "period_label": "December 2026",
+  "headline": "Treasuries rally as credit and equities signal caution",
+  "macro_tape": "The Fed raised its target range by a quarter point to 4.00%–4.25% on December 9. November consumer prices fell 0.1% as expected, though core prices rose and the dollar strengthened after the release. The ten-year Treasury yield has eased from its early-December high while credit spreads have widened and equity volatility remains elevated.",
+  "risk_posture": "The model remains partly invested, with a defensive allocation as the equity trend stays weak. Broader participation in equity gains and calmer trading would support a gradual return to risk.",
+  "themes": [
+    {
+      "region_or_area": "US Rates & Credit",
+      "stance": "Watching spreads",
+      "note": "Falling Treasury yields offer duration support, but wider high-yield spreads point to greater caution on corporate debt."
+    },
+    {
+      "region_or_area": "US Equities & Sectors",
+      "stance": "Defensive",
+      "note": "Bank shares weakened again on Monday, leaving financials a useful test of whether the equity selloff is broadening."
+    },
+    {
+      "region_or_area": "Global / Cross-Asset",
+      "stance": "Regional divergence",
+      "note": "European equity markets were mixed on Monday while crude held roughly steady through the US equity decline."
+    }
+  ],
+  "disclaimer": "Personal macro research notes. Not investment advice."
+}
